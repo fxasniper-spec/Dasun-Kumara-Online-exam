@@ -6015,7 +6015,21 @@
   async function loadSettings() {
     var res = await sb.from('settings').select('data').eq('id', 1).maybeSingle();
     var d = (res.data && res.data.data) || {};
-    return Object.assign({}, DEFAULT_SETTINGS, d);
+    var merged = Object.assign({}, DEFAULT_SETTINGS, d);
+
+    // Enforce the current site's identity even if the shared Supabase settings
+    // row still contains branding saved by the previous site owner/template.
+    merged.instituteName = 'Dasun Kumara Business Studies';
+    merged.landing = Object.assign({}, merged.landing || {}, {
+      teacherName: 'Dasun Kumara',
+      teacherSubtitle: 'Business Studies Educator · 2027 & 2028 G.C.E. A/L',
+      heroEyebrow: 'G.C.E. A/L Business Studies · 2027 & 2028 Batches',
+      heroTitlePrefix: 'Master Business Studies.',
+      heroTitleHighlight: 'Build Your Future.',
+      heroSubtitle: 'Learn Advanced Level Business Studies with clarity and exam precision under Dasun Kumara.',
+      teacherPhotoUrl: ''
+    });
+    return merged;
   }
 
   async function loadPublic() {
