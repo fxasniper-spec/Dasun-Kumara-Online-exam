@@ -552,8 +552,8 @@
        ========================================================================== */
     let state = {
       lang: 'en',
-      view: 'landing', // 'landing' | 'auth' (when currentUser is null)
-      currentUser: null, // null means unauthenticated (Landing or AuthScreen)
+      view: 'auth', // 'auth' (when currentUser is null)
+      currentUser: null, // null means unauthenticated (AuthScreen)
       authMode: 'login', // 'login' | 'register'
       activeRoute: 'dashboard',
       mobileSidebarOpen: false,
@@ -848,10 +848,8 @@
     }
 
     function openLandingView() {
-      state.view = 'landing';
       state.mobileLandingMenuOpen = false;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      render();
+      window.location.href = '../index.html';
     }
 
     function scrollToSection(sectionId) {
@@ -5789,13 +5787,9 @@
     function render() {
       const root = document.getElementById('app');
 
-      // 1. Unauthenticated -> Landing Page or AuthScreen
+      // 1. Unauthenticated -> AuthScreen (main landing page is root index.html)
       if (!state.currentUser) {
-        if (state.view === 'auth') {
-          root.innerHTML = renderAuthScreen();
-        } else {
-          root.innerHTML = renderLandingPage();
-        }
+        root.innerHTML = renderAuthScreen();
         lucide.createIcons();
         return;
       }
@@ -6329,7 +6323,9 @@
         await loadStudentData(me);
         state.currentUser = me;
       }
-      state.activeRoute = 'dashboard';
+      var urlSection = '';
+      try { urlSection = new URLSearchParams(window.location.search).get('section') || ''; } catch (e) {}
+      state.activeRoute = (!isAdminUser() && urlSection === 'exams') ? 'available-exams' : 'dashboard';
       state.profileMenuOpen = false;
       state.editingPaperId = null;
       state.viewingResultId = null;
