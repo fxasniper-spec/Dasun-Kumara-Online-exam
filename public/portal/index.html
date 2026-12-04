@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ishan Chamara | Premium Academic & Exam Portal</title>
+  <title>Dasun Kumara | Business Studies Student Portal</title>
   <meta name="description" content="Premium Academic & Exam Portal with PDF MCQ Exam Management" />
-  <meta property="og:title" content="Ishan Chamara | Premium Academic & Exam Portal" />
+  <meta property="og:title" content="Dasun Kumara | Business Studies Student Portal" />
   <meta property="og:description" content="Premium Academic & Exam Portal with PDF MCQ Exam Management" />
   <meta property="og:type" content="website" />
   <!-- Tailwind CSS CDN -->
@@ -307,12 +307,12 @@
     /* ==========================================================================
        1. I18N TRANSLATIONS (ENGLISH & SINHALA)
        ========================================================================== */
-    const TEACHER_PHOTO_SRC = "assets/teacher-dasun.webp";
+    const TEACHER_PHOTO_SRC = "../assets/teacher.webp";
 
     const TRANSLATIONS = {
       en: {
         appName: "Dasun Kumara",
-        tagline: "Business Studies | Online Learning & Exam Portal",
+        tagline: "Online MCQ Exam Portal | A/L Business Studies",
         // Landing Page Translations
         navFeatures: "Features",
         navHowItWorks: "How It Works",
@@ -321,9 +321,9 @@
         studentLoginBtn: "Student Login",
         registerBtn: "Register",
         backToHome: "Back to Home",
-        heroBadge: "Ishan Chamara • Premium A/L Accounting Learning & Exam Portal",
-        heroTitle: "Master A/L Accounting with Smart Online MCQ Examinations.",
-        heroSubtitle: "Practice Accounting, attempt timed MCQ exams, receive instant results, and track your progress for 2027 and 2028 A/L.",
+        heroBadge: "Dasun Kumara • Premium A/L Business Studies Learning & Exam Portal",
+        heroTitle: "Master A/L Business Studies with Smart Online MCQ Examinations.",
+        heroSubtitle: "Practice Business Studies, attempt timed MCQ exams, receive instant results, and track your progress for 2027 and 2028 A/L.",
         ctaStudentPortal: "Enter Student Portal",
         ctaAdminDemo: "Admin Login",
         ctaRegisterStudent: "Register as Student",
@@ -332,8 +332,8 @@
         statsSubmissions: "Graded Submissions",
         statsAutoGrading: "Automated Grading",
         featuresBadge: "Platform Capabilities",
-        featuresTitle: "Everything You Need to Practise and Improve in Accounting",
-        featuresSubtitle: "A focused online learning and examination portal for Ishan Chamara Sir’s students.",
+        featuresTitle: "Everything You Need to Practise and Improve in Business Studies",
+        featuresSubtitle: "A focused online learning and examination portal for Dasun Kumara Sir’s students.",
         feat1Title: "Timed Online Exam Runner",
         feat1Desc: "Distraction-free exam hall with live countdown timer, question navigator palette, review flagging, and automatic timeout submission.",
         feat2Title: "Paper Builder & Question Bank",
@@ -349,21 +349,21 @@
         portalsBadge: "Dual Role Architecture",
         portalsTitle: "Tailored Workspaces for Educators & Students",
         adminPortalTitle: "Teacher Administration Portal",
-        adminPortalDesc: "Manage students, create Accounting MCQ papers, publish exams, and review student performance.",
+        adminPortalDesc: "Manage students, create Business Studies MCQ papers, publish exams, and review student performance.",
         adminCheck1: "Create & publish timed MCQ exam papers",
         adminCheck2: "Manage student enrollments & batch streams",
         adminCheck3: "Inspect individual scripts & export PDF transcripts",
         adminCheck4: "Monitor pass rates & score distributions",
         launchAdminDemo: "Admin Login",
         studentPortalTitle: "For Enrolled Students",
-        studentPortalDesc: "Attempt Accounting MCQ exams, review results, and follow your learning progress.",
+        studentPortalDesc: "Attempt Business Studies MCQ exams, review results, and follow your learning progress.",
         studentCheck1: "Attempt timed exams with question review flags",
         studentCheck2: "Get instant scores & detailed answer breakdowns",
         studentCheck3: "Download official printable exam report cards",
         studentCheck4: "Track personal score history & progress",
         launchStudentDemo: "Student Login",
         howBadge: "Simple 3-Step Workflow",
-        howTitle: "How Ishan Chamara Portal Works",
+        howTitle: "How Dasun Kumara Portal Works",
         step1Title: "1. Enroll & Assign Batch",
         step1Desc: "Students register or get enrolled by administrators into their respective A/L stream or academic batch.",
         step2Title: "2. Attempt Timed Exam",
@@ -431,7 +431,7 @@
       },
       si: {
         appName: "Dasun Kumara",
-        tagline: "ව්‍යාපාර අධ්‍යයනය | මාර්ගගත ඉගෙනුම් සහ විභාග ද්වාරය",
+        tagline: "නවීන අධ්‍යයන සහ විභාග කළමනාකරණ පද්ධතිය",
         // Landing Page Translations (Sinhala)
         navFeatures: "විශේෂාංග",
         navHowItWorks: "ක්‍රියාත්මක වන ආකාරය",
@@ -482,7 +482,7 @@
         studentCheck4: "පුද්ගලික ලකුණු ඉතිහාසය සහ ප්‍රගතිය බැලීම",
         launchStudentDemo: "ශිෂ්‍ය පිවිසුම",
         howBadge: "පහසු පියවර 3ක්",
-        howTitle: "Ishan Chamara ක්‍රියාත්මක වන ආකාරය",
+        howTitle: "Dasun Kumara ක්‍රියාත්මක වන ආකාරය",
         step1Title: "1. ලියාපදිංචිය සහ කණ්ඩායම්ගත වීම",
         step1Desc: "සිසුන් පද්ධතියේ ලියාපදිංචි වී තම උසස් පෙළ විෂය ධාරාවට හෝ කණ්ඩායමට එක් වේ.",
         step2Title: "2. කාල සීමිත විභාගයට පෙනී සිටීම",
@@ -848,7 +848,7 @@
     }
 
     /* ==========================================================================
-       5.1 LANDING PAGE (Premium Red & White Accountancy Education Platform)
+       5.1 LANDING PAGE (Premium Red & White Business Studies Education Platform)
        ========================================================================== */
     function openAuthView(mode = 'login') {
       state.view = 'auth';
@@ -880,19 +880,19 @@
       showHeroPhoto: true,
       showAboutPhoto: true,
 
-      heroEyebrow: 'G.C.E. A/L Accountancy · 2027 & 2028 Batches',
-      heroTitlePrefix: 'Master Accounting.',
+      heroEyebrow: 'G.C.E. A/L Business Studies · 2027 & 2028 Batches',
+      heroTitlePrefix: 'Master Business Studies.',
       heroTitleHighlight: 'Build Your Future.',
-      heroSubtitle: 'Learn Advanced Level Accountancy with clarity and exam precision under Ishan Chamara. Combine structured conceptual lessons with timed online MCQ and PDF examinations built for consistent academic excellence.',
+      heroSubtitle: 'Learn Advanced Level Business Studies with clarity and exam precision under Dasun Kumara. Combine structured conceptual lessons with timed online MCQ and PDF examinations built for consistent academic excellence.',
       heroTeacherSubtext: 'BSc (Mgt) — USJP · ICASL Part Qualified',
-      heroTeacherBadge: 'Accounting',
+      heroTeacherBadge: 'Business Studies',
       showHeroStats: true,
       showHeroSideCards: true,
 
       showAboutSection: true,
       teacherName: 'Dasun Kumara',
-      teacherSubtitle: 'Accountancy Educator · 2027 & 2028 G.C.E. A/L',
-      teacherBio: 'Dedicated to building genuine conceptual mastery in Advanced Level Accounting. Lessons combine clear theory foundations, systematic worked examples, and disciplined online examination practice so students walk into the examination hall prepared and confident.',
+      teacherSubtitle: 'Business Studies Educator · 2027 & 2028 G.C.E. A/L',
+      teacherBio: 'Dedicated to building genuine conceptual mastery in Advanced Level Business Studies. Lessons combine clear theory foundations, systematic worked examples, and disciplined online examination practice so students walk into the examination hall prepared and confident.',
       teacherPhone: '075 0917 954',
       showTeacherPhone: true,
       teacherCards: [
@@ -931,7 +931,7 @@
       ],
 
       showCoursesSection: true,
-      coursesHeading: 'Accountancy Programmes Built for Exam Mastery',
+      coursesHeading: 'Business Studies Programmes Built for Exam Mastery',
       coursesSubtitle: 'Select a batch to review syllabus coverage, digital MCQ/PDF exam structure, and enrollment details.',
       courses: [
         {
@@ -940,8 +940,8 @@
           badge: '2027 A/L Batch',
           statusLabel: 'Active Intake',
           icon: 'book-open-check',
-          title: 'G.C.E. A/L Accounting — 2027',
-          shortDesc: 'Complete Advanced Level Accounting theory, double-entry principles, financial reporting, and structured online MCQ & PDF exam practice.',
+          title: 'G.C.E. A/L Business Studies — 2027',
+          shortDesc: 'Complete Advanced Level Business Studies theory, double-entry principles, financial reporting, and structured online MCQ & PDF exam practice.',
           highlights: [
             'Core double-entry bookkeeping, trial balances & ledger control accounts',
             'Financial statements for sole traders, partnerships & limited companies',
@@ -956,10 +956,10 @@
           badge: '2028 A/L Batch',
           statusLabel: 'Foundation Batch',
           icon: 'layers',
-          title: 'G.C.E. A/L Accounting — 2028',
-          shortDesc: 'Step-by-step conceptual foundation from accounting equations and prime entry books through guided worked examples and regular assessments.',
+          title: 'G.C.E. A/L Business Studies — 2028',
+          shortDesc: 'Step-by-step conceptual foundation from Business Studies equations and prime entry books through guided worked examples and regular assessments.',
           highlights: [
-            'Strong conceptual grounding in accounting principles and concepts',
+            'Strong conceptual grounding in Business Studies principles and concepts',
             'Guided worked examples with structured class tutes & revision notes',
             'Progressive topic-wise MCQ assessments on the student portal',
             'Early familiarity with A/L examination question standards'
@@ -972,7 +972,7 @@
           badge: 'Exam Practice',
           statusLabel: 'Online & Paper Series',
           icon: 'file-check-2',
-          title: 'Accounting Revision & Past Papers',
+          title: 'Business Studies Revision & Past Papers',
           shortDesc: 'Focused examination preparation through past paper discussions, timed Part I MCQ papers, and structured Part II PDF paper practice.',
           highlights: [
             'Full timed online MCQ examinations with automated marking',
@@ -1016,7 +1016,7 @@
       whyUsHeading: 'Structured Teaching Backed by Modern Assessment Tools',
       whyUsSubtitle: 'Every lesson and online assessment is engineered to replace guesswork with clarity, accuracy, and consistent revision.',
       whyUsItems: [
-        { id: 'w1', visible: true, icon: 'lightbulb', title: 'Concept-Based Learning', desc: 'Understand the accounting logic behind double-entry adjustments, standards, and financial reporting instead of memorizing steps.' },
+        { id: 'w1', visible: true, icon: 'lightbulb', title: 'Concept-Based Learning', desc: 'Understand the Business Studies logic behind double-entry adjustments, standards, and financial reporting instead of memorizing steps.' },
         { id: 'w2', visible: true, icon: 'target', title: 'Exam-Oriented Teaching', desc: 'Structured focus on A/L marking schemes, Part I MCQ speed, and high-accuracy Part II financial statement formats.' },
         { id: 'w3', visible: true, icon: 'folder-kanban', title: 'Structured Learning Materials', desc: 'Organized unit notes, worked adjustments, and past-paper revision packs designed for step-by-step mastery.' },
         { id: 'w4', visible: true, icon: 'laptop', title: 'Online Examination System', desc: 'Attempt timed MCQ and PDF examinations securely from desktop or mobile with automated checkpoint saving.' },
@@ -1033,7 +1033,7 @@
       showLiveStats: true,
       showMilestones: false,
       milestones: [
-        { id: 'm1', visible: true, label: 'Milestone 01', title: 'District & Island Merit Recognition', desc: 'Add verified A/L Accounting merit highlights or rankings from Admin Settings.' },
+        { id: 'm1', visible: true, label: 'Milestone 01', title: 'District & Island Merit Recognition', desc: 'Add verified A/L Business Studies merit highlights or rankings from Admin Settings.' },
         { id: 'm2', visible: true, label: 'Milestone 02', title: 'Consistent Examination Pass Rate', desc: 'Add verified batch pass-rate percentage and examination year from Admin Settings.' },
         { id: 'm3', visible: true, label: 'Milestone 03', title: 'University Entrance Achievements', desc: 'Add verified student academic progress milestones from Admin Settings.' }
       ],
@@ -1045,9 +1045,9 @@
       ],
 
       showCtaSection: true,
-      ctaEyebrow: 'Ishan Chamara Accounting Academy',
-      ctaTitle: 'Your Accounting Journey Starts Here.',
-      ctaSubtitle: 'Join structured 2027 & 2028 A/L Accountancy classes or sign in to attempt your scheduled online MCQ and PDF examinations.',
+      ctaEyebrow: 'Dasun Kumara Business Studies Academy',
+      ctaTitle: 'Your Business Studies Journey Starts Here.',
+      ctaSubtitle: 'Join structured 2027 & 2028 A/L Business Studies classes or sign in to attempt your scheduled online MCQ and PDF examinations.',
 
       showClassLocation: false,
       classLocation: '',
@@ -1175,7 +1175,7 @@
               </div>
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Class Enrollment</div>
-                <h3 class="text-lg font-extrabold text-[#202124]">Join Our Accounting Classes</h3>
+                <h3 class="text-lg font-extrabold text-[#202124]">Join Our Business Studies Classes</h3>
               </div>
             </div>
             <button type="button" onclick="closeCustomModal()" class="p-1.5 rounded-lg text-[#6B7280] hover:bg-[#F5F5F5]" aria-label="Close enrollment modal">
@@ -1211,7 +1211,7 @@
               </div>
             ` : ''}
             <div class="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#202124]">
-              <span class="font-bold text-[#B91C1C]">Batches:</span> 2027 A/L Accounting · 2028 A/L Accounting · Revision &amp; Paper Classes
+              <span class="font-bold text-[#B91C1C]">Batches:</span> 2027 A/L Business Studies · 2028 A/L Business Studies · Revision &amp; Paper Classes
             </div>
           </div>
 
@@ -1330,7 +1330,7 @@
             </div>
             <div class="space-y-2.5 pt-1">
               <div class="flex items-center justify-between text-xs font-semibold text-[#202124]">
-                <span>Accounting Concepts &amp; Double Entry</span>
+                <span>Business Studies Concepts &amp; Double Entry</span>
                 <span class="font-mono text-[#B91C1C]">Instant Explanation</span>
               </div>
               <div class="h-2 rounded-full bg-[#F5F5F5] overflow-hidden border border-[#E5E7EB]">
@@ -1352,7 +1352,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
               <div class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Online MCQ Examination Runner</div>
-              <h4 class="text-base font-extrabold text-[#202124] mt-0.5">A/L Accounting — Timed Question &amp; Navigator View</h4>
+              <h4 class="text-base font-extrabold text-[#202124] mt-0.5">A/L Business Studies — Timed Question &amp; Navigator View</h4>
             </div>
             <span class="px-3 py-1 rounded-lg bg-[#FEF2F2] text-[#B91C1C] font-mono text-xs font-bold tabular-nums flex items-center gap-1.5">
               <i data-lucide="clock" class="w-3.5 h-3.5"></i> 44:15
@@ -1360,11 +1360,11 @@
           </div>
           <div class="rounded-xl bg-[#F5F5F5] border border-[#E5E7EB] p-4 space-y-3">
             <div class="flex items-center justify-between text-[11px] font-bold">
-              <span class="text-[#B91C1C]">Accounting Assessment • Question 01 of 40</span>
+              <span class="text-[#B91C1C]">Business Studies Assessment • Question 01 of 40</span>
               <span class="text-[#6B7280]">Local Checkpoint Saved</span>
             </div>
             <p class="text-sm font-bold text-[#202124] leading-snug">
-              Under the accruals concept, insurance paid in advance at the end of the accounting period is recognised in the Statement of Financial Position as:
+              Under the accruals concept, insurance paid in advance at the end of the Business Studies period is recognised in the Statement of Financial Position as:
             </p>
             <div class="grid sm:grid-cols-2 gap-2 text-xs pt-1">
               <div class="p-3 rounded-lg bg-white border border-[#E5E7EB] text-[#6B7280] flex items-center gap-2">
@@ -1404,114 +1404,639 @@
     }
 
     function renderLandingPage() {
-      const cfg = getLandingConfig();
-      const isSi = state.lang === 'si';
       const students = state.data.users.filter(u => u.role === 'student');
       const publishedPapers = state.data.papers.filter(p => p.status === 'Published');
       const results = state.data.results;
-      const teacherPhotoSrc = 'assets/teacher-dasun.webp';
-      const nav = [
-        ['home', isSi ? 'මුල් පිටුව' : 'Home'],
-        ['about-teacher', isSi ? 'ගුරුවරයා ගැන' : 'About'],
-        ['landing-courses', isSi ? 'පන්ති මොඩියුල' : 'Class Modules'],
-        ['online-platform', isSi ? 'මාර්ගගත විභාග' : 'Online Exams'],
-        ['contact-section', isSi ? 'සම්බන්ධ වන්න' : 'Contact']
-      ];
+      const isSi = state.lang === 'si';
+      const activeTab = state.platformTab || 'mcq';
+      const cfg = getLandingConfig();
+      const teacherPhotoSrc = getTeacherPhotoSrc();
+      const hasHeroPhoto = cfg.showHeroPhoto !== false;
+      const hasHeroMedia = hasHeroPhoto || cfg.showHeroSideCards;
+      const hasAboutMedia = (cfg.showAboutPhoto !== false) || (cfg.showTeacherPhone && (cfg.teacherPhone || '075 0917 954'));
+      const instituteName = (state.data && state.data.settings && state.data.settings.instituteName) || 'Dasun Kumara Business Studies';
+      const contactEmail = (state.data && state.data.settings && state.data.settings.contactEmail) || '';
+      const phoneDisplay = cfg.teacherPhone || '075 0917 954';
+      const telHref = 'tel:' + String(phoneDisplay).replace(/[^+\d]/g, '');
+
+      const visibleTeacherCards = (cfg.teacherCards || []).filter(c => c && c.visible !== false);
+      const visibleCourses = (cfg.courses || []).filter(c => c && c.visible !== false);
+      const visibleWhyItems = (cfg.whyUsItems || []).filter(w => w && w.visible !== false);
+      const visibleMilestones = (cfg.milestones || []).filter(m => m && m.visible !== false);
+      const visibleTestimonials = (cfg.testimonials || []).filter(tm => tm && tm.visible !== false);
+
+      const fbHref = sanitizeExternalUrl(cfg.socialFacebookUrl);
+      const ytHref = sanitizeExternalUrl(cfg.socialYoutubeUrl);
+      const waRaw = String(cfg.socialWhatsappUrl || '').trim();
+      const waHref = waRaw ? (sanitizeExternalUrl(waRaw) || ('https://wa.me/' + waRaw.replace(/[^\d]/g, ''))) : telHref;
+
+      const navLinks = [
+        cfg.showAboutSection ? { id: 'about-teacher', label: isSi ? 'ගුරුවරයා ගැන' : 'About' } : null,
+        cfg.showCoursesSection && visibleCourses.length ? { id: 'landing-courses', label: isSi ? 'පාඨමාලා' : 'Courses' } : null,
+        cfg.showWhyUsSection && visibleWhyItems.length ? { id: 'why-choose-us', label: isSi ? 'අපව තෝරාගන්නේ ඇයි' : 'Why Choose Us' } : null,
+        cfg.showPlatformSection ? { id: 'online-platform', label: isSi ? 'ඩිජිටල් පද්ධතිය' : 'Platform' } : null,
+        cfg.showSuccessSection ? { id: 'student-success', label: isSi ? 'ශිෂ්‍ය සාර්ථකත්වය' : 'Results' } : null
+      ].filter(Boolean);
+
       return `
-        <div class="dasun-site min-h-screen flex flex-col bg-white text-[#17243B]">
-          <style>
-            .dasun-site{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-            .dasun-nav{height:100px}
-            .dasun-hero{position:relative;isolation:isolate;overflow:hidden;background-color:#fffbe0;background-image:linear-gradient(135deg,rgba(218,207,145,.23) 25%,transparent 25%),linear-gradient(225deg,rgba(218,207,145,.23) 25%,transparent 25%),linear-gradient(315deg,rgba(218,207,145,.23) 25%,transparent 25%),linear-gradient(45deg,rgba(218,207,145,.23) 25%,transparent 25%);background-position:20px 0,20px 0,0 0,0 0;background-size:40px 40px}
-            .dasun-hero:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(255,251,224,.97),rgba(255,251,224,.75) 55%,rgba(255,251,224,.1))}
-            .dasun-green{color:#07935f}.dasun-yellow{background:#ffc400}
-            .dasun-photo-wrap{position:relative;min-height:530px;overflow:hidden}
-            .dasun-photo-wrap:before{content:"";position:absolute;width:245px;height:285px;top:115px;left:14%;background:#ffc400;border-radius:4px}
-            .dasun-photo-wrap:after{content:"";position:absolute;width:260px;height:270px;top:165px;right:2%;background:#167b58;border-radius:48% 52% 40% 45%;z-index:-0}
-            .dasun-photo{position:absolute;z-index:1;width:150%;max-width:none;height:115%;object-fit:contain;object-position:right bottom;right:-13%;bottom:-5%;filter:drop-shadow(0 16px 18px rgba(20,40,30,.12))}
-            .dasun-feature{box-shadow:0 10px 28px rgba(26,40,58,.07)}
-            @media(max-width:767px){.dasun-nav{height:76px}.dasun-hero .dasun-inner{padding-top:46px}.dasun-photo-wrap{min-height:360px;margin-top:10px}.dasun-photo-wrap:before{width:155px;height:190px;top:65px;left:10%}.dasun-photo-wrap:after{width:170px;height:180px;top:100px;right:0}.dasun-photo{width:155%;height:112%;right:-22%}}
-          </style>
-          <header class="dasun-nav sticky top-0 z-40 bg-white border-b border-slate-100">
-            <div class="max-w-7xl mx-auto h-full px-5 lg:px-8 flex items-center justify-between gap-4">
-              <button type="button" onclick="openLandingView()" class="text-left shrink-0 leading-tight">
-                <span class="block text-[25px] font-black tracking-tight text-[#171717]">Dasun Kumara</span>
-                <span class="block text-[16px] font-bold text-[#16845f]">Business Studies</span>
+        <div class="min-h-screen flex flex-col bg-white text-[#202124]">
+          <!-- TOP STICKY NAVIGATION BAR -->
+          <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+              <button type="button" onclick="openLandingView()" class="flex items-center gap-3 cursor-pointer shrink-0 text-left">
+                ${getBrandEmblem(38)}
+                <span class="text-lg font-extrabold tracking-tight text-[#202124] whitespace-nowrap">${escHtml(cfg.teacherName || t('appName'))}</span>
               </button>
-              <nav class="hidden lg:flex items-center gap-2">
-                ${nav.map((n,i)=>`<button type="button" onclick="${i===0 ? "window.scrollTo({top:0,behavior:'smooth'})" : `scrollToSection('${n[0]}')`}" class="px-5 py-3 rounded-xl text-[17px] font-semibold transition ${i===0?'bg-[#ffc400] text-[#171717]':'text-[#222] hover:bg-amber-50'}">${n[1]}</button>`).join('')}
+
+              <nav class="hidden lg:flex items-center gap-7 text-sm font-semibold text-[#6B7280]">
+                ${navLinks.map(n => `
+                  <button type="button" onclick="scrollToSection('${n.id}')" class="whitespace-nowrap hover:text-[#B91C1C] transition">${n.label}</button>
+                `).join('')}
               </nav>
-              <div class="flex items-center gap-3">
-                <div class="hidden sm:flex items-center gap-1 rounded-full bg-slate-50 p-1">
-                  <button onclick="setLanguage('en')" class="px-2 py-1 text-xs font-bold rounded-full ${state.lang==='en'?'bg-white shadow':''}">EN</button>
-                  <button onclick="setLanguage('si')" class="px-2 py-1 text-xs font-bold rounded-full ${state.lang==='si'?'bg-white shadow':''}">සිං</button>
+
+              <div class="flex items-center gap-2.5 shrink-0">
+                <div class="flex items-center bg-[#F5F5F5] rounded-xl p-1 border border-[#E5E7EB]">
+                  <button type="button" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${state.lang === 'en' ? 'bg-white text-[#B91C1C] shadow-sm' : 'text-[#6B7280] hover:text-[#202124]'}">
+                    EN
+                  </button>
+                  <button type="button" onclick="setLanguage('si')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${state.lang === 'si' ? 'bg-white text-[#B91C1C] shadow-sm' : 'text-[#6B7280] hover:text-[#202124]'}">
+                    සිං
+                  </button>
                 </div>
-                <button type="button" onclick="openAuthView('login')" class="px-7 py-3 rounded-xl border-2 border-[#17243B] text-[#17243B] font-bold hover:bg-[#17243B] hover:text-white transition">${isSi?'පිවිසෙන්න':'Sign In'}</button>
-                <button type="button" onclick="state.mobileLandingMenuOpen=!state.mobileLandingMenuOpen;render()" class="lg:hidden p-2 rounded-lg" aria-label="Menu"><i data-lucide="menu" class="w-6 h-6"></i></button>
+
+                <button type="button" onclick="openAuthView('login')" class="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#E53935] text-white text-xs font-bold whitespace-nowrap transition">
+                  <span>${t('studentLoginBtn')}</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <button type="button" onclick="state.mobileLandingMenuOpen = !state.mobileLandingMenuOpen; render();" class="lg:hidden p-2 rounded-xl text-[#202124] hover:bg-[#F5F5F5]" aria-label="Toggle menu">
+                  <i data-lucide="${state.mobileLandingMenuOpen ? 'x' : 'menu'}" class="w-5 h-5"></i>
+                </button>
               </div>
             </div>
-            ${state.mobileLandingMenuOpen?`<div class="lg:hidden bg-white px-5 py-4 shadow-lg grid grid-cols-2 gap-2">${nav.map(n=>`<button onclick="scrollToSection('${n[0]}')" class="text-left p-3 rounded-lg bg-amber-50 font-semibold">${n[1]}</button>`).join('')}<button onclick="openAuthView('login')" class="p-3 rounded-lg bg-[#ffc400] font-bold">Sign In</button></div>`:''}
+
+            ${state.mobileLandingMenuOpen ? `
+              <div class="lg:hidden bg-white border-t border-[#E5E7EB] px-4 py-4 space-y-3 shadow-lg">
+                ${navLinks.length ? `
+                  <div class="grid grid-cols-2 gap-2 text-sm font-semibold text-[#202124]">
+                    ${navLinks.map(n => `
+                      <button type="button" onclick="scrollToSection('${n.id}')" class="p-2.5 rounded-xl bg-[#F5F5F5] text-left">${n.label}</button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+                <button type="button" onclick="openAuthView('login')" class="w-full py-2.5 px-4 rounded-xl bg-[#B91C1C] text-white text-xs font-bold">
+                  ${t('studentLoginBtn')}
+                </button>
+              </div>
+            ` : ''}
           </header>
 
-          <main id="home" class="flex-1">
-            <section class="dasun-hero">
-              <div class="dasun-inner max-w-7xl mx-auto px-5 lg:px-8 grid lg:grid-cols-2 gap-4 items-center min-h-[650px]">
-                <div class="relative z-10 py-12 lg:py-16">
-                  <p class="text-sm md:text-base uppercase tracking-[.18em] font-extrabold text-[#16845f] mb-4">G.C.E. Advanced Level</p>
-                  <h1 class="text-5xl sm:text-6xl lg:text-[82px] leading-[1.04] font-black tracking-tight dasun-green mb-5">${isSi?'ව්‍යාපාර අධ්‍යයනය':'Business Studies'}</h1>
-                  <p class="text-xl sm:text-2xl font-semibold text-[#202020] mb-9">${isSi?'විශිෂ්ට මඟපෙන්වීමක් සමඟ ඔබේ විභාගය ජයගන්න':'Master Your Exam with Expert Guidance'}</p>
-                  <button type="button" onclick="scrollToSection('landing-courses')" class="dasun-yellow px-10 py-5 rounded-full text-lg font-extrabold text-[#171717] shadow-lg hover:-translate-y-1 transition">${isSi?'දැන්ම ලියාපදිංචි වන්න':'Enrol Now'} <i data-lucide="arrow-up-right" class="inline w-5 h-5 ml-1"></i></button>
-                  <div class="mt-14">
-                    <h2 class="text-3xl sm:text-4xl font-black tracking-wide text-[#17243B] uppercase">Dasun Kumara</h2>
-                    <p class="mt-2 text-lg font-semibold text-[#167b67]">B.Sc. (Business Management) Sp</p>
+          <!-- A. HERO SECTION -->
+          <section class="bg-white border-b border-[#E5E7EB] py-12 sm:py-16 lg:py-20">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <div class="${hasHeroMedia ? 'lg:col-span-6' : 'lg:col-span-10'} space-y-6">
+                ${cfg.heroEyebrow ? `
+                  <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">
+                    ${isSi && cfg.heroEyebrow === DEFAULT_LANDING_CONFIG.heroEyebrow ? '2027 සහ 2028 උසස් පෙළ ගිණුම්කරණය' : escHtml(cfg.heroEyebrow)}
+                  </p>
+                ` : ''}
+
+                <h1 class="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#202124] leading-[1.08]">
+                  ${isSi && cfg.heroTitlePrefix === DEFAULT_LANDING_CONFIG.heroTitlePrefix && cfg.heroTitleHighlight === DEFAULT_LANDING_CONFIG.heroTitleHighlight
+                    ? 'ගිණුම්කරණය ජයගන්න. <span class="text-[#B91C1C]">ඔබේ අනාගතය ගොඩනගන්න.</span>'
+                    : `${escHtml(cfg.heroTitlePrefix)} <span class="text-[#B91C1C]">${escHtml(cfg.heroTitleHighlight)}</span>`}
+                </h1>
+
+                <p class="text-base sm:text-lg text-[#6B7280] leading-relaxed max-w-xl">
+                  ${isSi && cfg.heroSubtitle === DEFAULT_LANDING_CONFIG.heroSubtitle
+                    ? 'Dasun Kumara ගුරුතුමාගේ ක්‍රමවත් න්‍යාය පාඩම්, කාල සීමිත මාර්ගගත MCQ විභාග සහ PDF ප්‍රශ්න පත්‍ර පුහුණුව සමඟ උසස් පෙළ ගිණුම්කරණය විශ්වාසයෙන් යුතුව ප්‍රගුණ කරන්න.'
+                    : escHtml(cfg.heroSubtitle)}
+                </p>
+
+                <div class="flex flex-wrap items-center gap-3.5 pt-1">
+                  ${cfg.showCoursesSection && visibleCourses.length ? `
+                    <button type="button" onclick="scrollToSection('landing-courses')" class="px-6 py-3.5 rounded-xl bg-[#B91C1C] hover:bg-[#E53935] text-white font-bold text-sm inline-flex items-center gap-2 transition">
+                      <span>${isSi ? 'පාඨමාලා බලන්න' : 'Explore Courses'}</span>
+                      <i data-lucide="arrow-down-right" class="w-4 h-4"></i>
+                    </button>
+                  ` : ''}
+                  <button type="button" onclick="openAuthView('login')" class="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F5F5F5] text-[#202124] border border-[#E5E7EB] hover:border-[#202124] font-bold text-sm inline-flex items-center gap-2 transition">
+                    <i data-lucide="log-in" class="w-4 h-4 text-[#B91C1C]"></i>
+                    <span>${t('studentLoginBtn')}</span>
+                  </button>
+                </div>
+
+                ${cfg.showHeroStats ? `
+                  <div class="pt-6 mt-2 border-t border-[#E5E7EB] grid grid-cols-3 gap-4 max-w-lg">
+                    <div>
+                      <div class="text-2xl font-extrabold text-[#202124] tabular-nums">${publishedPapers.length}</div>
+                      <div class="text-xs font-medium text-[#6B7280] mt-0.5">${isSi ? 'ප්‍රශ්න පත්‍ර' : 'Exam Papers'}</div>
+                    </div>
+                    <div class="border-l border-[#E5E7EB] pl-4">
+                      <div class="text-2xl font-extrabold text-[#B91C1C] tabular-nums">${students.length}</div>
+                      <div class="text-xs font-medium text-[#6B7280] mt-0.5">${isSi ? 'ලියාපදිංචි සිසුන්' : 'Enrolled Students'}</div>
+                    </div>
+                    <div class="border-l border-[#E5E7EB] pl-4">
+                      <div class="text-2xl font-extrabold text-[#202124] tabular-nums">${results.length}</div>
+                      <div class="text-xs font-medium text-[#6B7280] mt-0.5">${isSi ? 'ඇගයූ පිළිතුරු' : 'Graded Attempts'}</div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+
+              ${hasHeroMedia ? `
+                <div class="lg:col-span-6">
+                  <div class="grid ${hasHeroPhoto && cfg.showHeroSideCards ? 'sm:grid-cols-12' : (!hasHeroPhoto && cfg.showHeroSideCards ? 'sm:grid-cols-2' : '')} gap-4 items-end">
+                    ${hasHeroPhoto ? `
+                      <div class="${cfg.showHeroSideCards ? 'sm:col-span-7' : 'max-w-md mx-auto w-full'}">
+                        <div class="teacher-portrait-frame">
+                          <img src="${escHtml(teacherPhotoSrc)}" alt="${escHtml(cfg.teacherName || 'Dasun Kumara')} — Business Studies Teacher" class="h-[360px] sm:h-[400px]" onerror="if(this.src.indexOf('${TEACHER_PHOTO_SRC}')===-1){this.src='${TEACHER_PHOTO_SRC}';}else{this.style.display='none'; this.nextElementSibling.classList.remove('hidden');}" />
+                          <div class="hidden h-[360px] sm:h-[400px] rounded-[14px] bg-[#F5F5F5] flex flex-col items-center justify-center text-center p-6">
+                            <div class="w-16 h-16 rounded-2xl bg-[#B91C1C] text-white font-extrabold text-xl flex items-center justify-center mb-3">IC</div>
+                            <div class="font-extrabold text-[#202124]">${escHtml(cfg.teacherName || 'Dasun Kumara')}</div>
+                            <div class="text-xs text-[#6B7280] mt-1">Business Studies Educator</div>
+                          </div>
+                          <div class="mt-3 px-2 pb-1 flex items-center justify-between gap-2">
+                            <div>
+                              <div class="text-sm font-extrabold text-[#202124]">${escHtml(cfg.teacherName || 'Dasun Kumara')}</div>
+                              ${cfg.heroTeacherSubtext ? `<div class="text-xs text-[#6B7280]">${escHtml(cfg.heroTeacherSubtext)}</div>` : ''}
+                            </div>
+                            ${cfg.heroTeacherBadge ? `<span class="px-2.5 py-1 rounded-lg bg-[#FEF2F2] text-[#B91C1C] text-[11px] font-bold">${escHtml(cfg.heroTeacherBadge)}</span>` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    ` : ''}
+
+                    ${cfg.showHeroSideCards ? `
+                      <div class="${hasHeroPhoto ? 'sm:col-span-5' : 'sm:col-span-2 grid sm:grid-cols-2'} space-y-4 ${!hasHeroPhoto ? 'sm:space-y-0 gap-4' : ''}">
+                        <div class="bg-[#F5F5F5] border border-[#E5E7EB] rounded-2xl p-4 space-y-3">
+                          <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Business Studies Ledger</span>
+                            <i data-lucide="scale" class="w-4 h-4 text-[#B91C1C]"></i>
+                          </div>
+                          <div class="bg-white border border-[#E5E7EB] rounded-xl p-3 space-y-2 text-xs">
+                            <div class="flex justify-between font-bold text-[#202124] border-b border-[#E5E7EB] pb-1.5">
+                              <span>Dr / Cr Balance</span>
+                              <span class="text-[#B91C1C] font-mono">BALANCED</span>
+                            </div>
+                            <div class="flex justify-between text-[#6B7280] font-mono tabular-nums">
+                              <span>Assets</span>
+                              <span class="text-[#202124] font-semibold">Equity + Liabilities</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="bg-white border border-[#E5E7EB] rounded-2xl p-4 space-y-3 shadow-sm">
+                          <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-[#202124]">Online Exam Portal</span>
+                            <span class="font-mono text-[11px] font-bold text-[#B91C1C]">MCQ + PDF</span>
+                          </div>
+                          <p class="text-xs text-[#6B7280] leading-relaxed">
+                            Timed assessments, automatic grading, and batch progress insights built for 200+ concurrent students.
+                          </p>
+                          <button type="button" onclick="openAuthView('login')" class="w-full py-2.5 px-3 rounded-xl bg-[#202124] hover:bg-[#B91C1C] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <span>Open Student Portal</span>
+                            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </div>
+                      </div>
+                    ` : ''}
                   </div>
                 </div>
-                <div class="dasun-photo-wrap">
-                  <img class="dasun-photo" src="${teacherPhotoSrc}" alt="Dasun Kumara - Business Studies educator" onerror="this.style.display='none'">
-                  <span class="absolute z-0 bottom-8 right-8 text-[210px] leading-none font-black text-white/20 select-none">BS</span>
+              ` : ''}
+            </div>
+          </section>
+
+          <!-- B. ABOUT THE TEACHER -->
+          ${cfg.showAboutSection ? `
+            <section id="about-teacher" class="bg-[#F5F5F5] border-b border-[#E5E7EB] py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+                ${hasAboutMedia ? `
+                  <div class="lg:col-span-4 space-y-4">
+                    ${cfg.showAboutPhoto !== false ? `
+                      <div class="teacher-portrait-frame max-w-sm mx-auto lg:mx-0">
+                        <img src="${escHtml(teacherPhotoSrc)}" alt="${escHtml(cfg.teacherName)} — Business Studies Teacher Portrait" class="h-[340px]" loading="lazy" onerror="if(this.src.indexOf('${TEACHER_PHOTO_SRC}')===-1){this.src='${TEACHER_PHOTO_SRC}';}" />
+                      </div>
+                    ` : ''}
+                    ${cfg.showTeacherPhone && phoneDisplay ? `
+                      <div class="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex items-center justify-between max-w-sm mx-auto lg:mx-0">
+                        <div>
+                          <div class="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">Direct Inquiry</div>
+                          <div class="text-sm font-extrabold text-[#202124] font-mono mt-0.5">${escHtml(phoneDisplay)}</div>
+                        </div>
+                        <a href="${telHref}" class="px-3.5 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#E53935] text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
+                          <i data-lucide="phone" class="w-3.5 h-3.5"></i> Call
+                        </a>
+                      </div>
+                    ` : ''}
+                  </div>
+                ` : ''}
+
+                <div class="${hasAboutMedia ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6">
+                  <div>
+                    <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">About The Teacher</p>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-[#202124] tracking-tight mt-2">
+                      ${escHtml(cfg.teacherName)}
+                    </h2>
+                    ${cfg.teacherSubtitle ? `
+                      <p class="text-base font-bold text-[#B91C1C] mt-1">
+                        ${escHtml(cfg.teacherSubtitle)}
+                      </p>
+                    ` : ''}
+                  </div>
+
+                  ${cfg.teacherBio ? `
+                    <p class="text-base text-[#6B7280] leading-relaxed max-w-3xl">
+                      ${escHtml(cfg.teacherBio)}
+                    </p>
+                  ` : ''}
+
+                  ${visibleTeacherCards.length ? `
+                    <div class="grid sm:grid-cols-2 gap-4">
+                      ${visibleTeacherCards.map(card => `
+                        <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5 flex items-start gap-3.5">
+                          <div class="w-10 h-10 rounded-xl bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center shrink-0">
+                            <i data-lucide="${escHtml(card.icon || 'award')}" class="w-5 h-5"></i>
+                          </div>
+                          <div>
+                            ${card.label ? `<div class="text-xs font-bold uppercase tracking-wider text-[#6B7280]">${escHtml(card.label)}</div>` : ''}
+                            ${card.title ? `<div class="text-sm font-extrabold text-[#202124] mt-1">${escHtml(card.title)}</div>` : ''}
+                            ${card.detail ? `<div class="text-xs text-[#6B7280] mt-1">${escHtml(card.detail)}</div>` : ''}
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                 </div>
               </div>
-              <div class="absolute left-0 top-[38%] w-8 h-48 rounded-r-full bg-[#91c83e]"></div>
             </section>
+          ` : ''}
 
-            <section class="relative z-10 max-w-7xl mx-auto px-5 lg:px-8 -mt-10 pb-16 grid md:grid-cols-3 gap-5">
-              <article class="dasun-feature bg-white rounded-3xl p-6 flex items-start gap-5 border border-slate-100">
-                <span class="w-16 h-16 shrink-0 rounded-2xl dasun-yellow flex items-center justify-center"><i data-lucide="play-square" class="w-8 h-8"></i></span>
-                <div><h3 class="text-xl font-extrabold text-[#202020]">Class Modules</h3><p class="text-slate-600 mt-2 leading-relaxed">Access recorded and live lessons, notes and learning materials.</p></div>
-              </article>
-              <article class="dasun-feature bg-white rounded-3xl p-6 flex items-start gap-5 border border-slate-100">
-                <span class="w-16 h-16 shrink-0 rounded-2xl dasun-yellow flex items-center justify-center"><i data-lucide="file-check" class="w-8 h-8"></i></span>
-                <div><h3 class="text-xl font-extrabold text-[#202020]">Online Exams</h3><p class="text-slate-600 mt-2 leading-relaxed">Timed practice quizzes and papers with instant results.</p></div>
-              </article>
-              <article class="dasun-feature bg-white rounded-3xl p-6 flex items-start gap-5 border border-slate-100">
-                <span class="w-16 h-16 shrink-0 rounded-2xl dasun-yellow flex items-center justify-center"><i data-lucide="user-round" class="w-8 h-8"></i></span>
-                <div><h3 class="text-xl font-extrabold text-[#202020]">Student Portal</h3><p class="text-slate-600 mt-2 leading-relaxed">Track marks, attendance, exam history and downloads.</p></div>
-              </article>
-            </section>
+          <!-- C. COURSES & CLASSES -->
+          ${cfg.showCoursesSection && visibleCourses.length ? `
+            <section id="landing-courses" class="bg-white border-b border-[#E5E7EB] py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
+                  <div class="max-w-2xl">
+                    <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">Courses &amp; Classes</p>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-[#202124] tracking-tight mt-2">
+                      ${escHtml(cfg.coursesHeading)}
+                    </h2>
+                  </div>
+                  ${cfg.coursesSubtitle ? `
+                    <p class="text-sm text-[#6B7280] max-w-md">${escHtml(cfg.coursesSubtitle)}</p>
+                  ` : ''}
+                </div>
 
-            <section id="about-teacher" class="py-16 bg-white">
-              <div class="max-w-6xl mx-auto px-5 lg:px-8 grid md:grid-cols-2 gap-10 items-center">
-                <div><p class="text-sm uppercase tracking-widest font-bold dasun-green">About the Teacher</p><h2 class="text-4xl font-black mt-3 mb-5">Dasun Kumara</h2><p class="text-lg text-slate-600 leading-relaxed">Business Studies educator focused on helping students understand key concepts, develop exam confidence and achieve their best results at G.C.E. Advanced Level.</p><p class="mt-4 font-semibold text-[#167b67]">B.Sc. (Business Management) Special</p></div>
-                <div class="rounded-3xl bg-[#fffbe0] p-8"><h3 class="text-2xl font-extrabold mb-3">Learn with confidence</h3><p class="text-slate-600 leading-relaxed">Structured lessons, guided revision and regular assessments to support your A/L Business Studies journey.</p></div>
-              </div>
-            </section>
-            <section id="landing-courses" class="py-16 bg-[#fffbe0]">
-              <div class="max-w-6xl mx-auto px-5 lg:px-8 text-center"><p class="dasun-green font-bold uppercase tracking-widest text-sm">Class Modules</p><h2 class="text-4xl font-black mt-3">Business Studies Learning Modules</h2><p class="text-slate-600 mt-4">Access your class resources and continue learning.</p>
-                <div class="grid md:grid-cols-3 gap-5 mt-10 text-left">
-                  <div class="bg-white rounded-2xl p-6 shadow-sm"><i data-lucide="book-open" class="w-8 h-8 dasun-green"></i><h3 class="font-extrabold text-xl mt-4">Lesson Materials</h3><p class="text-slate-600 mt-2">Organized lesson content and study notes.</p></div>
-                  <div class="bg-white rounded-2xl p-6 shadow-sm"><i data-lucide="video" class="w-8 h-8 dasun-green"></i><h3 class="font-extrabold text-xl mt-4">Recorded Lessons</h3><p class="text-slate-600 mt-2">Revisit lessons and strengthen your understanding.</p></div>
-                  <div class="bg-white rounded-2xl p-6 shadow-sm"><i data-lucide="clipboard-list" class="w-8 h-8 dasun-green"></i><h3 class="font-extrabold text-xl mt-4">Revision & Papers</h3><p class="text-slate-600 mt-2">Prepare with structured revision and exam papers.</p></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  ${visibleCourses.map(course => `
+                    <article class="bg-white border border-[#E5E7EB] hover:border-[#B91C1C] rounded-2xl p-6 flex flex-col justify-between transition">
+                      <div>
+                        <div class="flex items-center justify-between gap-3 mb-5">
+                          <div class="w-11 h-11 rounded-xl bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center shrink-0">
+                            <i data-lucide="${escHtml(course.icon || 'book-open-check')}" class="w-5 h-5"></i>
+                          </div>
+                          ${course.badge ? `
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                              ${escHtml(course.badge)}
+                            </span>
+                          ` : ''}
+                        </div>
+
+                        <h3 class="text-lg font-extrabold text-[#202124]">${escHtml(course.title)}</h3>
+                        <p class="text-sm text-[#6B7280] leading-relaxed mt-2.5">${escHtml(course.shortDesc)}</p>
+                      </div>
+
+                      <div class="pt-5 mt-6 border-t border-[#E5E7EB] flex items-center justify-between gap-3">
+                        <span class="text-xs font-semibold text-[#6B7280]">${escHtml(course.statusLabel || '')}</span>
+                        <button type="button" onclick="openCourseModal('${escHtml(course.id)}')" class="px-4 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#E53935] text-white text-xs font-bold inline-flex items-center gap-1.5 transition">
+                          <span>Explore Course</span>
+                          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    </article>
+                  `).join('')}
                 </div>
               </div>
             </section>
-            <section id="online-platform" class="py-16 bg-white">
-              <div class="max-w-6xl mx-auto px-5 lg:px-8 text-center"><p class="dasun-green font-bold uppercase tracking-widest text-sm">Online Learning</p><h2 class="text-4xl font-black mt-3">Your Learning Portal</h2><p class="text-slate-600 mt-4">Sign in to access your student account, class resources and online examinations.</p><button onclick="openAuthView('login')" class="mt-7 px-8 py-4 rounded-full dasun-yellow font-extrabold">Student Sign In <i data-lucide="arrow-right" class="inline w-4 h-4"></i></button></div>
+          ` : ''}
+
+          <!-- D. WHY CHOOSE US -->
+          ${cfg.showWhyUsSection && visibleWhyItems.length ? `
+            <section id="why-choose-us" class="bg-[#F5F5F5] border-b border-[#E5E7EB] py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="max-w-2xl mb-12">
+                  <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">Why Choose Us</p>
+                  <h2 class="text-3xl sm:text-4xl font-extrabold text-[#202124] tracking-tight mt-2">
+                    ${escHtml(cfg.whyUsHeading)}
+                  </h2>
+                  ${cfg.whyUsSubtitle ? `
+                    <p class="text-sm sm:text-base text-[#6B7280] mt-3 leading-relaxed">${escHtml(cfg.whyUsSubtitle)}</p>
+                  ` : ''}
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  ${visibleWhyItems.map((item, idx) => `
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 space-y-4">
+                      <div class="flex items-center justify-between">
+                        <div class="w-11 h-11 rounded-xl bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center">
+                          <i data-lucide="${escHtml(item.icon || 'check-circle-2')}" class="w-5 h-5"></i>
+                        </div>
+                        <span class="font-mono text-xs font-bold text-[#6B7280]">${String(idx + 1).padStart(2, '0')}</span>
+                      </div>
+                      <div>
+                        <h3 class="text-lg font-extrabold text-[#202124]">${escHtml(item.title)}</h3>
+                        <p class="text-sm text-[#6B7280] leading-relaxed mt-2">${escHtml(item.desc)}</p>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
             </section>
-            <section id="contact-section" class="py-14 bg-[#17243B] text-white">
-              <div class="max-w-6xl mx-auto px-5 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6"><div><p class="text-[#ffc400] font-bold uppercase tracking-widest text-sm">Contact</p><h2 class="text-3xl font-black mt-2">Start your Business Studies journey</h2></div><button onclick="openAuthView('login')" class="px-8 py-4 rounded-full dasun-yellow text-[#171717] font-extrabold">Join the Student Portal</button></div>
+          ` : ''}
+
+          <!-- E. ONLINE LEARNING PLATFORM SHOWCASE -->
+          ${cfg.showPlatformSection ? `
+            <section id="online-platform" class="bg-white border-b border-[#E5E7EB] py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div class="max-w-2xl">
+                    <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">Online Learning Platform</p>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-[#202124] tracking-tight mt-2">
+                      Your Digital Business Studies Examination Hub
+                    </h2>
+                  </div>
+                  <p class="text-sm text-[#6B7280] max-w-md">
+                    Inspect the live student examination tools built directly into this platform before signing in.
+                  </p>
+                </div>
+
+                <div class="grid lg:grid-cols-12 gap-8 items-start">
+                  <div class="lg:col-span-5 space-y-3">
+                    ${[
+                      { id: 'mcq', icon: 'timer', title: 'Online MCQ Examinations', desc: 'Live countdown timer, question navigator, review flags, and instant auto-grading.' },
+                      { id: 'pdf', icon: 'file-text', title: 'PDF-Based Examinations', desc: 'On-screen structured Business Studies papers with secure PDF answer sheet submission.' },
+                      { id: 'history', icon: 'history', title: 'Past Paper Practice & History', desc: 'Organized paper archive, past paper drills, and printable official report cards.' },
+                      { id: 'analytics', icon: 'line-chart', title: 'Student Dashboard & Performance Analysis', desc: 'Personal accuracy trends, score distribution, and batch exam readiness.' }
+                    ].map(tab => {
+                      const isActive = activeTab === tab.id;
+                      return `
+                        <button type="button" data-platform-tab="${tab.id}" onclick="setPlatformPreviewTab('${tab.id}')" class="w-full text-left p-4 rounded-xl border ${isActive ? 'border-[#B91C1C] bg-[#FEF2F2]' : 'border-[#E5E7EB] bg-white hover:border-[#FECACA]'} transition flex items-start gap-3">
+                          <div class="w-9 h-9 rounded-lg ${isActive ? 'bg-[#B91C1C] text-white' : 'bg-[#F5F5F5] text-[#B91C1C]'} flex items-center justify-center shrink-0 mt-0.5">
+                            <i data-lucide="${tab.icon}" class="w-4 h-4"></i>
+                          </div>
+                          <div>
+                            <div class="text-sm font-extrabold text-[#202124]">${tab.title}</div>
+                            <div class="text-xs text-[#6B7280] mt-1 leading-relaxed">${tab.desc}</div>
+                          </div>
+                        </button>
+                      `;
+                    })}
+                  </div>
+
+                  <div id="platform-preview-stage" class="lg:col-span-7">
+                    ${renderPlatformPreviewStage(activeTab)}
+                  </div>
+                </div>
+
+                ${cfg.showPortalCards ? `
+                  <div class="grid md:grid-cols-2 gap-6 pt-4">
+                    <div class="bg-[#F5F5F5] border border-[#E5E7EB] rounded-2xl p-7 flex flex-col justify-between gap-6">
+                      <div>
+                        <div class="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#B91C1C]">
+                          <i data-lucide="graduation-cap" class="w-4 h-4"></i> For Enrolled Students
+                        </div>
+                        <h3 class="text-xl font-extrabold text-[#202124] mt-2">${t('studentPortalTitle')}</h3>
+                        <p class="text-sm text-[#6B7280] mt-2 leading-relaxed">${t('studentPortalDesc')}</p>
+                        <ul class="mt-4 space-y-2 text-xs font-medium text-[#202124]">
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#B91C1C]"></i> ${t('studentCheck1')}</li>
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#B91C1C]"></i> ${t('studentCheck2')}</li>
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#B91C1C]"></i> ${t('studentCheck3')}</li>
+                        </ul>
+                      </div>
+                      <button type="button" onclick="openAuthView('login')" class="w-full py-3 px-5 rounded-xl bg-[#B91C1C] hover:bg-[#E53935] text-white font-bold text-xs flex items-center justify-center gap-2 transition">
+                        <span>${t('launchStudentDemo')}</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+
+                    <div class="bg-[#202124] text-white rounded-2xl p-7 flex flex-col justify-between gap-6">
+                      <div>
+                        <div class="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#FCA5A5]">
+                          <i data-lucide="shield-check" class="w-4 h-4"></i> For Teacher &amp; Admin
+                        </div>
+                        <h3 class="text-xl font-extrabold text-white mt-2">${t('adminPortalTitle')}</h3>
+                        <p class="text-sm text-[#D1D5DB] mt-2 leading-relaxed">${t('adminPortalDesc')}</p>
+                        <ul class="mt-4 space-y-2 text-xs font-medium text-[#E5E7EB]">
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#E53935]"></i> ${t('adminCheck1')}</li>
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#E53935]"></i> ${t('adminCheck2')}</li>
+                          <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[#E53935]"></i> ${t('adminCheck4')}</li>
+                        </ul>
+                      </div>
+                      <button type="button" onclick="openAuthView('login')" class="w-full py-3 px-5 rounded-xl bg-white hover:bg-[#FEF2F2] text-[#202124] font-bold text-xs flex items-center justify-center gap-2 transition">
+                        <span>${t('launchAdminDemo')}</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4 text-[#B91C1C]"></i>
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
             </section>
-          </main>
-          <footer class="bg-white border-t border-slate-100 py-5 text-center text-sm text-slate-500">© 2026 Dasun Kumara · Business Studies</footer>
+          ` : ''}
+
+          <!-- F. STUDENT SUCCESS -->
+          ${cfg.showSuccessSection ? `
+            <section id="student-success" class="bg-[#F5F5F5] border-b border-[#E5E7EB] py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                <div class="max-w-2xl">
+                  <p class="text-xs font-extrabold uppercase tracking-[0.18em] text-[#B91C1C]">Student Success</p>
+                  <h2 class="text-3xl sm:text-4xl font-extrabold text-[#202124] tracking-tight mt-2">
+                    ${escHtml(cfg.successHeading)}
+                  </h2>
+                  ${cfg.successSubtitle ? `
+                    <p class="text-sm sm:text-base text-[#6B7280] mt-3 leading-relaxed">${escHtml(cfg.successSubtitle)}</p>
+                  ` : ''}
+                </div>
+
+                ${cfg.showLiveStats ? `
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                      <div class="text-xs font-semibold text-[#6B7280]">Published Exam Papers</div>
+                      <div class="text-3xl font-extrabold text-[#202124] font-mono tabular-nums mt-2">${publishedPapers.length}</div>
+                    </div>
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                      <div class="text-xs font-semibold text-[#6B7280]">Enrolled Students</div>
+                      <div class="text-3xl font-extrabold text-[#B91C1C] font-mono tabular-nums mt-2">${students.length}</div>
+                    </div>
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                      <div class="text-xs font-semibold text-[#6B7280]">Graded Submissions</div>
+                      <div class="text-3xl font-extrabold text-[#202124] font-mono tabular-nums mt-2">${results.length}</div>
+                    </div>
+                    <div class="bg-white border border-[#E5E7EB] rounded-2xl p-5">
+                      <div class="text-xs font-semibold text-[#6B7280]">Automated MCQ Grading</div>
+                      <div class="text-3xl font-extrabold text-[#B91C1C] font-mono tabular-nums mt-2">100%</div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${cfg.showMilestones && visibleMilestones.length ? `
+                  <div class="grid md:grid-cols-3 gap-6">
+                    ${visibleMilestones.map(m => `
+                      <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6">
+                        ${m.label ? `<div class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">${escHtml(m.label)}</div>` : ''}
+                        <h3 class="text-base font-extrabold text-[#202124] mt-2">${escHtml(m.title)}</h3>
+                        ${m.desc ? `<p class="text-xs text-[#6B7280] leading-relaxed mt-2">${escHtml(m.desc)}</p>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                ${cfg.showTestimonials && visibleTestimonials.length ? `
+                  <div>
+                    <div class="flex items-center justify-between mb-5">
+                      <h3 class="text-lg font-extrabold text-[#202124]">Student Testimonials</h3>
+                    </div>
+                    <div class="grid md:grid-cols-3 gap-6">
+                      ${visibleTestimonials.map((tm, idx) => `
+                        <div class="bg-white border border-[#E5E7EB] rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                          <div>
+                            <i data-lucide="quote" class="w-5 h-5 text-[#B91C1C] mb-3"></i>
+                            <p class="text-sm text-[#6B7280] leading-relaxed italic">
+                              "${escHtml(tm.quote)}"
+                            </p>
+                          </div>
+                          <div class="pt-4 border-t border-[#E5E7EB] flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-[#F5F5F5] border border-[#E5E7EB] text-[#B91C1C] font-bold text-xs flex items-center justify-center shrink-0">
+                              ${String(idx + 1).padStart(2, '0')}
+                            </div>
+                            <div>
+                              <div class="text-xs font-extrabold text-[#202124]">${escHtml(tm.name)}</div>
+                              ${tm.meta ? `<div class="text-[11px] text-[#6B7280]">${escHtml(tm.meta)}</div>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- G. CALL TO ACTION SECTION -->
+          ${cfg.showCtaSection ? `
+            <section class="bg-[#B91C1C] text-white py-16 sm:py-20">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                <div class="max-w-2xl space-y-3">
+                  ${cfg.ctaEyebrow ? `<p class="text-xs font-bold uppercase tracking-[0.18em] text-[#FEE2E2]">${escHtml(cfg.ctaEyebrow)}</p>` : ''}
+                  <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                    ${escHtml(cfg.ctaTitle)}
+                  </h2>
+                  ${cfg.ctaSubtitle ? `
+                    <p class="text-sm sm:text-base text-[#FEE2E2] leading-relaxed">${escHtml(cfg.ctaSubtitle)}</p>
+                  ` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-3.5 shrink-0">
+                  <button type="button" onclick="openEnrollmentModal()" class="px-6 py-3.5 rounded-xl bg-white hover:bg-[#FEF2F2] text-[#B91C1C] font-extrabold text-sm inline-flex items-center gap-2 transition">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i>
+                    <span>Join Our Classes</span>
+                  </button>
+                  <button type="button" onclick="openAuthView('login')" class="px-6 py-3.5 rounded-xl bg-[#202124] hover:bg-black text-white font-bold text-sm inline-flex items-center gap-2 transition">
+                    <span>Access Student Portal</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            </section>
+          ` : ''}
+
+          <!-- H. FOOTER -->
+          <footer class="bg-white border-t border-[#E5E7EB] mt-auto">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+              <div class="space-y-3">
+                <div class="flex items-center gap-3">
+                  ${getBrandEmblem(36)}
+                  <div>
+                    <div class="font-extrabold text-[#202124] text-sm">${escHtml(instituteName)}</div>
+                    <div class="text-xs text-[#6B7280]">G.C.E. A/L Business Studies Platform</div>
+                  </div>
+                </div>
+                <p class="text-xs text-[#6B7280] leading-relaxed">
+                  Conceptual Business Studies education combined with timed online MCQ and PDF examination preparation.
+                </p>
+                <button type="button" onclick="setLanguage(state.lang === 'en' ? 'si' : 'en')" class="px-3 py-1.5 rounded-lg bg-[#F5F5F5] border border-[#E5E7EB] hover:border-[#B91C1C] text-xs font-bold text-[#202124] transition">
+                  ${state.lang === 'en' ? 'සිංහල භාෂාවට මාරු වන්න' : 'Switch to English'}
+                </button>
+              </div>
+
+              <div>
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#202124] mb-3.5">Navigation</h4>
+                <ul class="space-y-2 text-xs font-medium text-[#6B7280]">
+                  ${navLinks.map(n => `
+                    <li><button type="button" onclick="scrollToSection('${n.id}')" class="hover:text-[#B91C1C]">${n.label}</button></li>
+                  `).join('')}
+                </ul>
+              </div>
+
+              <div>
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#202124] mb-3.5">Programmes &amp; Portals</h4>
+                <ul class="space-y-2 text-xs font-medium text-[#6B7280]">
+                  ${visibleCourses.slice(0, 3).map(c => `
+                    <li><button type="button" onclick="openCourseModal('${escHtml(c.id)}')" class="hover:text-[#B91C1C]">${escHtml(c.title)}</button></li>
+                  `).join('')}
+                  <li><button type="button" onclick="openAuthView('login')" class="font-bold text-[#B91C1C] hover:text-[#E53935]">Student Portal Login</button></li>
+                  <li><button type="button" onclick="openAuthView('login')" class="hover:text-[#202124]">Teacher / Admin Login</button></li>
+                </ul>
+              </div>
+
+              <div class="space-y-3">
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#202124]">Contact Information</h4>
+                <div class="space-y-2 text-xs text-[#6B7280]">
+                  ${cfg.showTeacherPhone && phoneDisplay ? `
+                    <a href="${telHref}" class="flex items-center gap-2 hover:text-[#B91C1C] font-semibold text-[#202124]">
+                      <i data-lucide="phone" class="w-3.5 h-3.5 text-[#B91C1C]"></i> ${escHtml(phoneDisplay)}
+                    </a>
+                  ` : ''}
+                  ${contactEmail && !/Add teacher contact email/i.test(contactEmail) ? `
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="mail" class="w-3.5 h-3.5 text-[#B91C1C] shrink-0"></i>
+                      <span class="truncate">${escHtml(contactEmail)}</span>
+                    </div>
+                  ` : ''}
+                  ${cfg.showClassLocation && cfg.classLocation ? `
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#B91C1C] shrink-0"></i>
+                      <span>${escHtml(cfg.classLocation)}</span>
+                    </div>
+                  ` : ''}
+                </div>
+                ${(cfg.socialFacebookVisible || cfg.socialYoutubeVisible || cfg.socialWhatsappVisible) ? `
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    ${cfg.socialFacebookVisible ? (
+                      fbHref
+                        ? `<a href="${escHtml(fbHref)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-[#F5F5F5] border border-[#E5E7EB] text-[11px] font-bold text-[#202124] hover:border-[#B91C1C]">Facebook</a>`
+                        : `<span class="px-2.5 py-1.5 rounded-lg bg-[#F5F5F5] border border-[#E5E7EB] text-[11px] font-bold text-[#6B7280]">Facebook</span>`
+                    ) : ''}
+                    ${cfg.socialYoutubeVisible ? (
+                      ytHref
+                        ? `<a href="${escHtml(ytHref)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-[#F5F5F5] border border-[#E5E7EB] text-[11px] font-bold text-[#202124] hover:border-[#B91C1C]">YouTube</a>`
+                        : `<span class="px-2.5 py-1.5 rounded-lg bg-[#F5F5F5] border border-[#E5E7EB] text-[11px] font-bold text-[#6B7280]">YouTube</span>`
+                    ) : ''}
+                    ${cfg.socialWhatsappVisible ? `
+                      <a href="${escHtml(waHref)}" ${/^https?:\/\//i.test(waHref) ? 'target="_blank" rel="noopener noreferrer"' : ''} class="px-2.5 py-1.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[11px] font-bold text-[#B91C1C]">WhatsApp</a>
+                    ` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="border-t border-[#E5E7EB] bg-[#F5F5F5]">
+              <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6B7280]">
+                <span>© 2026 ${escHtml(instituteName)}. All rights reserved.</span>
+                <span>Business Studies Education &amp; Online Assessment System</span>
+              </div>
+            </div>
+          </footer>
         </div>
       `;
     }
@@ -1530,7 +2055,7 @@
                 ${getBrandEmblem(46)}
                 <div>
                   <h1 class="text-2xl font-extrabold tracking-tight text-white">${escHtml(state.data.settings.instituteName)}</h1>
-                  <p class="text-xs text-[#FEE2E2] font-medium">Accountancy Education &amp; Examination Portal</p>
+                  <p class="text-xs text-[#FEE2E2] font-medium">Business Studies Education &amp; Examination Portal</p>
                 </div>
               </button>
             </div>
@@ -1538,7 +2063,7 @@
             <div class="relative z-10 space-y-6 max-w-md">
               <div class="text-xs font-bold uppercase tracking-[0.18em] text-[#FEE2E2]">Secure Examination Access</div>
               <h2 class="text-3xl font-extrabold leading-tight text-white">
-                Sign in to attempt timed MCQ &amp; PDF Accounting examinations.
+                Sign in to attempt timed MCQ &amp; PDF Business Studies examinations.
               </h2>
               <div class="space-y-3 text-sm text-[#FEE2E2]">
                 <div class="flex items-center gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-white shrink-0"></i> Verified Student ID &amp; batch-assigned papers</div>
@@ -1548,7 +2073,7 @@
             </div>
 
             <div class="relative z-10 flex items-center justify-between text-xs text-[#FEE2E2] border-t border-white/20 pt-6">
-              <span>© 2026 Ishan Chamara Accounting Academy</span>
+              <span>© 2026 Dasun Kumara Business Studies Academy</span>
               <span>Bilingual EN / සිංහල Ready</span>
             </div>
           </div>
@@ -1575,7 +2100,7 @@
               <!-- Mobile Logo -->
               <button type="button" onclick="openLandingView()" class="flex lg:hidden items-center gap-3 mb-8 mx-auto cursor-pointer">
                 ${getBrandEmblem(42)}
-                <span class="text-2xl font-extrabold text-[#202124]">Ishan Chamara</span>
+                <span class="text-2xl font-extrabold text-[#202124]">Dasun Kumara</span>
               </button>
 
               <div class="bg-white rounded-2xl shadow-lg border border-[#E5E7EB] p-8">
@@ -1696,7 +2221,7 @@
       saveData();
       state.currentUser = newStudent;
       state.activeRoute = 'dashboard';
-      showToast("Registration successful! Welcome to Ishan Chamara.");
+      showToast("Registration successful! Welcome to Dasun Kumara.");
       render();
     }
 
@@ -1798,7 +2323,7 @@
               <div class="flex items-center gap-3">
                 ${getBrandEmblem(38)}
                 <div>
-                  <div class="font-extrabold text-white tracking-tight text-base">Ishan Chamara</div>
+                  <div class="font-extrabold text-white tracking-tight text-base">Dasun Kumara</div>
                   <div class="text-[11px] text-red-400 font-semibold uppercase tracking-wider">
                     ${isAdmin ? 'Admin Console' : 'Student Portal'}
                   </div>
@@ -3514,7 +4039,7 @@
                     ${renderVisibilityCheckbox('lp-showHeroPhoto', 'Hero Teacher Photo', 'Main teacher portrait frame on the top Hero banner.', cfg.showHeroPhoto !== false)}
                     ${renderVisibilityCheckbox('lp-showAboutPhoto', 'About Section Portrait', 'Second teacher portrait in the About The Teacher section.', cfg.showAboutPhoto !== false)}
                     ${renderVisibilityCheckbox('lp-showHeroStats', 'Hero Live Stats Strip', 'Published papers, students & graded count under Hero buttons.', cfg.showHeroStats !== false)}
-                    ${renderVisibilityCheckbox('lp-showHeroSideCards', 'Hero Side Info Cards', 'Accounting Ledger & Online Exam Portal cards next to portrait.', cfg.showHeroSideCards !== false)}
+                    ${renderVisibilityCheckbox('lp-showHeroSideCards', 'Hero Side Info Cards', 'Business Studies Ledger & Online Exam Portal cards next to portrait.', cfg.showHeroSideCards !== false)}
                     ${renderVisibilityCheckbox('lp-showAboutSection', 'About The Teacher Section', 'Teacher portrait, bio, inquiry box & credential cards.', cfg.showAboutSection !== false)}
                     ${renderVisibilityCheckbox('lp-showTeacherPhone', 'Teacher Phone & Call Buttons', 'Shows phone number & Call/WhatsApp triggers across landing.', cfg.showTeacherPhone !== false)}
                     ${renderVisibilityCheckbox('lp-showCoursesSection', 'Courses & Classes Section', 'Course cards grid & Explore Courses scroll button.', cfg.showCoursesSection !== false)}
@@ -4264,7 +4789,7 @@
         badge: 'New Batch',
         statusLabel: 'Open for Registration',
         icon: 'book-open-check',
-        title: 'New Accountancy Course',
+        title: 'New Business Studies Course',
         shortDesc: 'Course overview and examination preparation structure.',
         highlights: ['Structured lessons and guided practice'],
         scheduleNote: 'Class Schedule: Contact for timetable'
@@ -5783,8 +6308,8 @@
       if (adm.data) {
         await loadAdminData();
         state.currentUser = {
-          id: 'ADMIN', name: 'Ishan Chamara', email: user.email, role: 'admin',
-          department: 'Accounting Lecturer & Exam Administrator', status: 'Active'
+          id: 'ADMIN', name: 'Dasun Kumara', email: user.email, role: 'admin',
+          department: 'Business Studies Lecturer & Exam Administrator', status: 'Active'
         };
       } else {
         var st = await resilientCall(function () { return sb.from('students').select('*').eq('auth_id', user.id).maybeSingle(); }, 2);
