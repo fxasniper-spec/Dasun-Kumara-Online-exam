@@ -5,7 +5,7 @@
 
 export default function App() {
   const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-  params.set('v', '20261204d');
+  params.set('v', '20261204e');
   const portalSrc = `./portal/index.html?${params.toString()}`;
 
   return (
