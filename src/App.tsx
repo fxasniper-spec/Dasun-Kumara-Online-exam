@@ -11,7 +11,7 @@ export default function App() {
   return (
     <main className="w-screen h-screen overflow-hidden bg-white">
       <iframe
-        title="Ishan Chamara Academic & Exam Portal"
+        title="Dasun Kumara | Business Studies Portal"
         src={portalSrc}
         className="w-full h-full border-0 block"
       />
