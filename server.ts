@@ -6,6 +6,7 @@ import Busboy from 'busboy';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { createClient } from '@supabase/supabase-js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -142,20 +143,33 @@ function buildSafePdfKey(rawOriginalName: unknown): string {
   return `exam-pdfs/${filePart}`;
 }
 
-function extractSafeR2Key(rawKey: unknown, rawUrl: unknown, publicBase: string): string | null {
+function extractSafeR2Key(
+  rawKey: unknown,
+  rawUrl: unknown,
+  publicBase: string
+): { key: string | null; externalSkipped: boolean } {
   let candidate = '';
   if (typeof rawKey === 'string' && rawKey.trim()) {
     candidate = rawKey.trim().replace(/^\/+/, '');
   } else if (typeof rawUrl === 'string' && rawUrl.trim()) {
     const trimmed = rawUrl.trim();
     if (!trimmed.startsWith(`${publicBase}/`)) {
-      return null;
+      return { key: null, externalSkipped: true };
     }
     candidate = trimmed.slice(publicBase.length + 1).split('?')[0].split('#')[0];
   }
-  if (!candidate || candidate.includes('..')) return null;
-  if (!/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(candidate)) return null;
-  return candidate;
+  try {
+    candidate = decodeURIComponent(candidate);
+  } catch {
+    // Keep raw candidate
+  }
+  if (!candidate || candidate.includes('..')) {
+    return { key: null, externalSkipped: false };
+  }
+  if (!/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(candidate)) {
+    return { key: null, externalSkipped: false };
+  }
+  return { key: candidate, externalSkipped: false };
 }
 
 function parseMultipartPdf(req: Request): Promise<{ buffer: Buffer; filename: string }> {
@@ -288,8 +302,14 @@ async function startServer(): Promise<void> {
           key?: unknown;
           url?: unknown;
         };
-        const key = extractSafeR2Key(payload.key, payload.url, cfg.publicUrl);
-        if (!key) {
+        const rawKey = payload.key ?? req.query?.key;
+        const rawUrl = payload.url ?? req.query?.url;
+        const parsed = extractSafeR2Key(rawKey, rawUrl, cfg.publicUrl);
+        if (parsed.externalSkipped) {
+          res.json({ ok: true, skipped: true, reason: 'URL does not belong to configured R2 public domain.' });
+          return;
+        }
+        if (!parsed.key) {
           res.status(400).json({ error: 'No matching R2 exam PDF key provided.' });
           return;
         }
@@ -298,12 +318,253 @@ async function startServer(): Promise<void> {
         await s3.send(
           new DeleteObjectCommand({
             Bucket: cfg.bucketName,
-            Key: key,
+            Key: parsed.key,
           })
         );
-        res.json({ ok: true });
+        res.json({ ok: true, deletedKey: parsed.key });
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Cloudflare R2 delete failed.';
+        res.status(500).json({ error: message });
+      }
+    }
+  );
+
+  app.post(
+    '/api/admin/bulk-students',
+    requireAdmin,
+    express.json({ limit: '2mb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+        if (!serviceRoleKey) {
+          res.status(500).json({
+            error: 'Missing SUPABASE_SERVICE_ROLE_KEY environment variable on the server.',
+          });
+          return;
+        }
+
+        const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+          students?: unknown;
+          default_exam_year_id?: unknown;
+          default_batch?: unknown;
+        };
+        if (!Array.isArray(body.students) || body.students.length === 0) {
+          res.status(400).json({ error: 'Please provide a non-empty "students" array.' });
+          return;
+        }
+        if (body.students.length > 500) {
+          res.status(400).json({ error: 'Maximum 500 students per request.' });
+          return;
+        }
+
+        const supabaseAdmin = createClient(SUPABASE_URL, serviceRoleKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+
+        const { data: examYearsData } = await supabaseAdmin.from('exam_years').select('id, year, label');
+        const examYears = Array.isArray(examYearsData) ? examYearsData : [];
+
+        const defaultExamYearId =
+          typeof body.default_exam_year_id === 'string' &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.default_exam_year_id.trim())
+            ? body.default_exam_year_id.trim()
+            : null;
+        const defaultYearRec = defaultExamYearId ? examYears.find((y) => y.id === defaultExamYearId) || null : null;
+        const normBatch = (raw: unknown): string => {
+          const s = String(raw == null ? '' : raw).trim();
+          if (!s) return '';
+          const m = s.match(/\b(20\d{2})\b/);
+          if (m && /^\d{4}$/.test(s)) return `${m[1]} A/L`;
+          return s.slice(0, 60);
+        };
+        const defaultBatch = normBatch(body.default_batch) || (defaultYearRec ? `${defaultYearRec.year} A/L` : '2026 A/L');
+
+        const existingIds = new Set<string>();
+        const existingNamePhones = new Set<string>();
+        let seqMax = 0;
+        const yearPrefix = `STU-${new Date().getFullYear()}-`;
+
+        const { data: existingRows, error: existingErr } = await supabaseAdmin.from('students').select('id, name, phone');
+        if (existingErr) {
+          res.status(500).json({ error: `Could not read existing students: ${existingErr.message}` });
+          return;
+        }
+        for (const row of existingRows || []) {
+          const sid = String(row.id || '').toUpperCase();
+          if (sid) existingIds.add(sid);
+          const np = String(row.name || '').trim().toLowerCase() + '|' + String(row.phone || '').replace(/\s+/g, '');
+          if (row.name && row.phone) existingNamePhones.add(np);
+          if (sid.startsWith(yearPrefix)) {
+            const tail = Number.parseInt(sid.slice(yearPrefix.length), 10);
+            if (Number.isFinite(tail) && tail > seqMax) seqMax = tail;
+          }
+        }
+
+        const nextCode = (): string => {
+          let candidate = '';
+          do {
+            seqMax += 1;
+            candidate = `${yearPrefix}${String(seqMax).padStart(3, '0')}`;
+          } while (existingIds.has(candidate));
+          return candidate;
+        };
+
+        const resolveYear = (batchRaw: string, rowYearId: unknown): { batch: string; examYearId: string | null } => {
+          if (typeof rowYearId === 'string' && /^[0-9a-f-]{36}$/i.test(rowYearId.trim())) {
+            const matched = examYears.find((y) => y.id === rowYearId.trim());
+            if (matched) return { batch: `${matched.year} A/L`, examYearId: matched.id };
+          }
+          const nb = normBatch(batchRaw);
+          if (nb) {
+            const lower = nb.toLowerCase();
+            const ym = nb.match(/\b(20\d{2})\b/);
+            const matched = examYears.find(
+              (y) =>
+                String(y.year) === (ym ? ym[1] : '') ||
+                String(y.label || '').trim().toLowerCase() === lower ||
+                `${y.year} a/l` === lower
+            );
+            if (matched) return { batch: `${matched.year} A/L`, examYearId: matched.id };
+            return { batch: nb, examYearId: defaultExamYearId };
+          }
+          return { batch: defaultBatch, examYearId: defaultExamYearId };
+        };
+
+        const prepared: Array<{
+          full_name: string;
+          phone: string;
+          batch: string;
+          exam_year_id: string | null;
+          student_code: string;
+          auth_email: string;
+          password: string;
+        }> = [];
+        const skipped: Array<{ student_code: string; full_name: string; reason: string }> = [];
+        const failed: Array<{ student_code: string; full_name: string; reason: string }> = [];
+
+        for (const rawItem of body.students as Array<Record<string, unknown>>) {
+          const fullName = String(rawItem?.full_name ?? '').trim().slice(0, 120);
+          const phone = String(rawItem?.phone ?? '').trim().slice(0, 30);
+          const rawCode = String(rawItem?.student_code ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+
+          if (!fullName) {
+            failed.push({ student_code: rawCode || '—', full_name: '(blank)', reason: 'Missing full_name.' });
+            continue;
+          }
+          const studentCode = rawCode || nextCode();
+          if (!/^[A-Z0-9_-]{3,32}$/.test(studentCode)) {
+            failed.push({ student_code: studentCode, full_name: fullName, reason: 'Invalid student_code.' });
+            continue;
+          }
+          if (existingIds.has(studentCode)) {
+            skipped.push({ student_code: studentCode, full_name: fullName, reason: 'Student ID already exists.' });
+            continue;
+          }
+          const normPhone = phone.replace(/\s+/g, '');
+          const npKey = `${fullName.toLowerCase()}|${normPhone}`;
+          if (normPhone && existingNamePhones.has(npKey)) {
+            skipped.push({ student_code: studentCode, full_name: fullName, reason: 'Duplicate name and phone number.' });
+            continue;
+          }
+          existingIds.add(studentCode);
+          if (normPhone) existingNamePhones.add(npKey);
+
+          const resolved = resolveYear(typeof rawItem?.batch === 'string' ? rawItem.batch : '', rawItem?.exam_year_id);
+          prepared.push({
+            full_name: fullName,
+            phone,
+            batch: resolved.batch,
+            exam_year_id: resolved.examYearId,
+            student_code: studentCode,
+            auth_email: `${studentCode.toLowerCase()}@students.classpro.app`,
+            password: String(crypto.randomInt(100000, 1000000)),
+          });
+        }
+
+        const created: Array<{
+          full_name: string;
+          student_code: string;
+          username_or_email: string;
+          password: string;
+          batch: string;
+          exam_year_id: string | null;
+          phone: string;
+          status: string;
+        }> = [];
+        let cursor = 0;
+
+        const worker = async () => {
+          while (cursor < prepared.length) {
+            const item = prepared[cursor++];
+            let createdAuthId: string | null = null;
+            try {
+              const authRes = await supabaseAdmin.auth.admin.createUser({
+                email: item.auth_email,
+                password: item.password,
+                email_confirm: true,
+                user_metadata: { student_code: item.student_code, full_name: item.full_name, batch: item.batch },
+              });
+              if (authRes.error || !authRes.data?.user?.id) {
+                const msg = authRes.error?.message || 'Auth user creation failed.';
+                if (/already.*registered|already exists|duplicate/i.test(msg)) {
+                  skipped.push({ student_code: item.student_code, full_name: item.full_name, reason: 'Auth login already exists.' });
+                } else {
+                  failed.push({ student_code: item.student_code, full_name: item.full_name, reason: msg });
+                }
+                continue;
+              }
+              createdAuthId = authRes.data.user.id;
+
+              const insertPayload: Record<string, unknown> = {
+                id: item.student_code,
+                auth_id: createdAuthId,
+                name: item.full_name,
+                phone: item.phone || null,
+                whatsapp: item.phone || null,
+                batch: item.batch,
+                status: 'Active',
+              };
+              if (item.exam_year_id) insertPayload.exam_year_id = item.exam_year_id;
+
+              let insRes = await supabaseAdmin.from('students').insert(insertPayload);
+              if (insRes.error && /whatsapp|column.*does not exist/i.test(insRes.error.message || '')) {
+                delete insertPayload.whatsapp;
+                insRes = await supabaseAdmin.from('students').insert(insertPayload);
+              }
+              if (insRes.error) {
+                await supabaseAdmin.auth.admin.deleteUser(createdAuthId).catch(() => {});
+                if (insRes.error.code === '23505') {
+                  skipped.push({ student_code: item.student_code, full_name: item.full_name, reason: 'Student ID already exists.' });
+                } else {
+                  failed.push({ student_code: item.student_code, full_name: item.full_name, reason: insRes.error.message });
+                }
+                continue;
+              }
+              created.push({
+                full_name: item.full_name,
+                student_code: item.student_code,
+                username_or_email: item.auth_email,
+                password: item.password,
+                batch: item.batch,
+                exam_year_id: item.exam_year_id,
+                phone: item.phone,
+                status: 'Active',
+              });
+            } catch (err) {
+              if (createdAuthId) await supabaseAdmin.auth.admin.deleteUser(createdAuthId).catch(() => {});
+              failed.push({
+                student_code: item.student_code,
+                full_name: item.full_name,
+                reason: err instanceof Error ? err.message : 'Unexpected error creating student.',
+              });
+            }
+          }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(8, Math.max(1, prepared.length)) }, () => worker()));
+        res.json({ ok: true, created, skipped, failed });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Bulk student import failed.';
         res.status(500).json({ error: message });
       }
     }

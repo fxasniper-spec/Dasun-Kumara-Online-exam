@@ -384,7 +384,7 @@
   async function deleteR2Object(payload) {
     try {
       var token = await getAccessToken();
-      await fetch('/api/r2/object', {
+      var resp = await fetch('/api/r2/object', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -392,8 +392,13 @@
         },
         body: JSON.stringify(payload)
       });
-    } catch (_) {
-      // Ignore cleanup failures when deleting old/orphaned objects
+      var data = await resp.json().catch(function () { return {}; });
+      if (!resp.ok) {
+        return { ok: false, error: (data && data.error) || ('HTTP ' + resp.status) };
+      }
+      return { ok: true, skipped: !!data.skipped, deletedKey: data.deletedKey || null };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'R2 cleanup request failed.' };
     }
   }
 
@@ -489,14 +494,39 @@
       try {
         var r = await sb().from('pdf_exams').delete().eq('id', id);
         if (r.error) { showToast(r.error.message, 'error'); return; }
+
+        var cleanupTargets = [];
         if (e.external_pdf_url && isValidHttpsUrl(e.external_pdf_url)) {
-          await deleteR2Object({ url: e.external_pdf_url });
-        } else if (e.pdf_path && isValidHttpsUrl(e.pdf_path)) {
-          await deleteR2Object({ url: e.pdf_path });
-        } else if (e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
-          await sb().storage.from(BUCKET).remove([e.pdf_path]);
+          cleanupTargets.push(e.external_pdf_url);
         }
-        showToast(L('ok_del'), 'info'); load(true);
+        if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && cleanupTargets.indexOf(e.pdf_path) === -1) {
+          cleanupTargets.push(e.pdf_path);
+        }
+
+        var r2Deleted = false;
+        var r2Warning = '';
+        for (var i = 0; i < cleanupTargets.length; i++) {
+          var cr = await deleteR2Object({ url: cleanupTargets[i] });
+          if (cr && cr.ok && !cr.skipped) r2Deleted = true;
+          else if (cr && !cr.ok && !r2Warning) r2Warning = cr.error || 'Cleanup failed';
+        }
+
+        if (!cleanupTargets.length && e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
+          if (/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(e.pdf_path)) {
+            var kr = await deleteR2Object({ key: e.pdf_path });
+            if (kr && kr.ok && !kr.skipped) r2Deleted = true;
+          }
+          await sb().storage.from(BUCKET).remove([e.pdf_path]).catch(function () {});
+        }
+
+        if (r2Warning) {
+          showToast(L('ok_del') + ' (R2 cleanup warning: ' + r2Warning + ')', 'warning');
+        } else if (r2Deleted) {
+          showToast(L('ok_del') + ' PDF removed from R2 storage.', 'info');
+        } else {
+          showToast(L('ok_del'), 'info');
+        }
+        load(true);
       } finally {
         S.delBusy = false;
       }
@@ -682,11 +712,27 @@
     var e = byId(S.id), st = S.stats || { attempts: [], questions: [], in_progress: 0 }, a = st.attempts;
     var avg = a.length ? (a.reduce(function (s, x) { return s + +x.percentage; }, 0) / a.length).toFixed(1) + '%' : '\u2014';
     var top = a.length ? +a[0].score : '\u2014';
+    var totalMarks = e ? (Number(e.question_count || 0) * Number(e.marks_per_question || 1)) : 0;
+    var waApi = window.classproWhatsApp;
     var tbody = a.map(function (x) {
+      var waBtn = '';
+      if (waApi && typeof waApi.buildResultAnchorHtml === 'function') {
+        waBtn = '<td class="py-2.5 px-3 text-right">' +
+          waApi.buildResultAnchorHtml({
+            studentId: x.student_code,
+            studentName: x.name || 'Student',
+            examTitle: e ? e.title : 'PDF Exam',
+            score: x.score,
+            totalMarks: totalMarks,
+            percentage: x.percentage,
+            rank: x.rank,
+            totalParticipants: a.length
+          }) + '</td>';
+      }
       return '<tr class="border-t border-slate-100"><td class="py-2.5 px-3 font-extrabold">' + x.rank + '</td><td class="py-2.5 px-3"><div class="font-semibold">' + esc(x.name || '?') + '</div><div class="text-[11px] text-slate-500">' + esc(x.student_code || '') + '</div></td>' +
         '<td class="py-2.5 px-3 font-bold">' + +x.score + '</td><td class="py-2.5 px-3">' + +x.percentage + '%</td><td class="py-2.5 px-3 text-xs">' + x.correct_count + ' / ' + x.wrong_count + ' / ' + x.skipped_count + '</td>' +
         '<td class="py-2.5 px-3">' + mmss(x.time_taken_sec) + (x.auto_submitted ? ' <span class="text-[10px] font-bold text-amber-700">AUTO</span>' : '') + '</td>' +
-        '<td class="py-2.5 px-3 ' + (x.tab_switches > 0 ? 'text-rose-600 font-bold' : 'text-slate-400') + '">' + x.tab_switches + '</td></tr>';
+        '<td class="py-2.5 px-3 ' + (x.tab_switches > 0 ? 'text-rose-600 font-bold' : 'text-slate-400') + '">' + x.tab_switches + '</td>' + waBtn + '</tr>';
     }).join('');
     var bars = st.questions.map(function (q) {
       var p = q.correct_pct, c = p == null ? 'bg-slate-300' : p < 40 ? 'bg-rose-500' : p < 70 ? 'bg-amber-500' : 'bg-emerald-500';
@@ -694,7 +740,7 @@
     }).join('');
     return '<div class="space-y-5"><div class="flex flex-wrap items-center gap-3">' + btn('\u2190 ' + L('back'), 'pdfx.back()') + '<h1 class="text-xl font-extrabold text-slate-900 flex-1 min-w-0 truncate">' + L('results') + ' \u2013 ' + esc(e.title) + '</h1>' + (a.length ? btn(L('export'), 'pdfx.csv()', BLUE) : '') + '</div>' +
       '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + tile(L('s_sub'), a.length) + tile(L('s_prog'), st.in_progress) + tile(L('s_avg'), avg) + tile(L('s_top'), top) + '</div>' +
-      (a.length ? '<div class="' + CARD + ' overflow-x-auto"><table class="w-full text-left text-sm min-w-[620px]"><thead><tr class="bg-slate-50 text-[11px] font-bold uppercase text-slate-500"><th class="py-3 px-3">' + L('rank') + '</th><th class="py-3 px-3">' + L('student') + '</th><th class="py-3 px-3">' + L('score') + '</th><th class="py-3 px-3">%</th><th class="py-3 px-3">\u2713 / \u2717 / \u2013</th><th class="py-3 px-3">' + L('time') + '</th><th class="py-3 px-3">' + L('tabs') + '</th></tr></thead><tbody>' + tbody + '</tbody></table></div>' +
+      (a.length ? '<div class="' + CARD + ' overflow-x-auto"><table class="w-full text-left text-sm min-w-[680px]"><thead><tr class="bg-slate-50 text-[11px] font-bold uppercase text-slate-500"><th class="py-3 px-3">' + L('rank') + '</th><th class="py-3 px-3">' + L('student') + '</th><th class="py-3 px-3">' + L('score') + '</th><th class="py-3 px-3">%</th><th class="py-3 px-3">\u2713 / \u2717 / \u2013</th><th class="py-3 px-3">' + L('time') + '</th><th class="py-3 px-3">' + L('tabs') + '</th>' + (waApi ? '<th class="py-3 px-3 text-right">Share</th>' : '') + '</tr></thead><tbody>' + tbody + '</tbody></table></div>' +
         '<div class="' + CARD + ' p-4 space-y-2"><h3 class="font-extrabold text-slate-900 mb-1">' + L('perq') + '</h3>' + bars + '</div>'
         : '<div class="' + CARD + ' py-12 text-center text-slate-400 text-sm">' + L('noatt') + '</div>') + '</div>';
   }

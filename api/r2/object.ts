@@ -95,20 +95,33 @@ async function verifyAdminToken(authHeader: string | null): Promise<{ ok: true; 
   }
 }
 
-function extractSafeR2Key(rawKey: unknown, rawUrl: unknown, publicBase: string): string | null {
+function extractSafeR2Key(
+  rawKey: unknown,
+  rawUrl: unknown,
+  publicBase: string
+): { key: string | null; externalSkipped: boolean } {
   let candidate = '';
   if (typeof rawKey === 'string' && rawKey.trim()) {
     candidate = rawKey.trim().replace(/^\/+/, '');
   } else if (typeof rawUrl === 'string' && rawUrl.trim()) {
     const trimmed = rawUrl.trim();
     if (!trimmed.startsWith(`${publicBase}/`)) {
-      return null;
+      return { key: null, externalSkipped: true };
     }
     candidate = trimmed.slice(publicBase.length + 1).split('?')[0].split('#')[0];
   }
-  if (!candidate || candidate.includes('..')) return null;
-  if (!/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(candidate)) return null;
-  return candidate;
+  try {
+    candidate = decodeURIComponent(candidate);
+  } catch {
+    // Keep raw candidate if malformed URI sequence
+  }
+  if (!candidate || candidate.includes('..')) {
+    return { key: null, externalSkipped: false };
+  }
+  if (!/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(candidate)) {
+    return { key: null, externalSkipped: false };
+  }
+  return { key: candidate, externalSkipped: false };
 }
 
 export async function DELETE(request: Request): Promise<Response> {
@@ -119,12 +132,22 @@ export async function DELETE(request: Request): Promise<Response> {
 
   try {
     const cfg = getR2Config();
+    const reqUrl = new URL(request.url);
     const body = (await request.json().catch(() => ({}))) as {
       key?: unknown;
       url?: unknown;
     };
-    const key = extractSafeR2Key(body?.key, body?.url, cfg.publicUrl);
-    if (!key) {
+    const rawKey = body?.key ?? reqUrl.searchParams.get('key');
+    const rawPdfUrl = body?.url ?? reqUrl.searchParams.get('url');
+    const parsed = extractSafeR2Key(rawKey, rawPdfUrl, cfg.publicUrl);
+
+    if (parsed.externalSkipped) {
+      return Response.json(
+        { ok: true, skipped: true, reason: 'URL does not belong to configured R2 public domain.' },
+        { status: 200 }
+      );
+    }
+    if (!parsed.key) {
       return Response.json({ error: 'No matching R2 exam PDF key provided.' }, { status: 400 });
     }
 
@@ -140,11 +163,11 @@ export async function DELETE(request: Request): Promise<Response> {
     await s3.send(
       new DeleteObjectCommand({
         Bucket: cfg.bucketName,
-        Key: key,
+        Key: parsed.key,
       })
     );
 
-    return Response.json({ ok: true }, { status: 200 });
+    return Response.json({ ok: true, deletedKey: parsed.key }, { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Cloudflare R2 delete failed.';
     return Response.json({ error: message }, { status: 500 });

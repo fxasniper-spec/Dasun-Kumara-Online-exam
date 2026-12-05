@@ -2687,6 +2687,7 @@
           </td>
           <td class="py-4 px-6 text-right">
             <div class="inline-flex items-center gap-1.5">
+              ${window.classproWhatsApp ? window.classproWhatsApp.buildStudentLoginAnchorHtml(s) : ''}
               <button onclick="openStudentModal('${escHtml(s.id)}')" title="Edit Student" class="p-2 rounded-lg text-slate-500 hover:text-[#0A8F5B] hover:bg-[#FFF9DB] transition">
                 <i data-lucide="edit-3" class="w-4 h-4"></i>
               </button>
@@ -2720,9 +2721,14 @@
               <h1 class="text-2xl font-extrabold text-slate-900">${t('students')}</h1>
               <p class="text-sm text-slate-500 mt-0.5">Manage enrolled students, Exam Year assignments, and account status.</p>
             </div>
-            <button onclick="openStudentModal()" class="px-4 py-2.5 bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition self-start">
-              <i data-lucide="user-plus" class="w-4 h-4"></i> ${t('addStudent')}
-            </button>
+            <div class="flex flex-wrap items-center gap-2 self-start">
+              <button type="button" onclick="openBulkStudentImportModal()" class="px-4 py-2.5 bg-[#0A8F5B] hover:bg-[#08754A] text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition">
+                <i data-lucide="upload" class="w-4 h-4"></i> Bulk Import (CSV)
+              </button>
+              <button type="button" onclick="openStudentModal()" class="px-4 py-2.5 bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> ${t('addStudent')}
+              </button>
+            </div>
           </div>
 
           <!-- Search & Filter Toolbar -->
@@ -3622,9 +3628,19 @@
                         </span>
                       </td>
                       <td class="py-4 px-6 text-right">
-                        <button onclick="viewResultDetail('${r.id}')" class="px-3 py-1.5 rounded-xl bg-[#FFF9DB] hover:bg-[#FDF0B8] text-[#0A8F5B] text-xs font-bold inline-flex items-center gap-1.5 transition">
-                          <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Inspect / PDF
-                        </button>
+                        <div class="inline-flex items-center gap-1.5">
+                          ${window.classproWhatsApp ? window.classproWhatsApp.buildResultAnchorHtml({
+                            studentId: r.studentId,
+                            studentName: r.studentName,
+                            examTitle: r.paperTitle,
+                            score: r.score,
+                            totalMarks: r.totalMarks,
+                            percentage: r.percentage
+                          }) : ''}
+                          <button onclick="viewResultDetail('${r.id}')" class="px-3 py-1.5 rounded-xl bg-[#FFF9DB] hover:bg-[#FDF0B8] text-[#0A8F5B] text-xs font-bold inline-flex items-center gap-1.5 transition">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Inspect / PDF
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   `).join('')}
@@ -6394,6 +6410,9 @@
     try {
       var res = await sb.auth.signOut();
       if (res && res.error) throw res.error;
+      if (window.classproWhatsApp && typeof window.classproWhatsApp.clearRecentPins === 'function') {
+        window.classproWhatsApp.clearRecentPins();
+      }
       state.data = emptyData();
       originalLogout();
       showToast('You have been logged out.', 'info');
@@ -6638,15 +6657,30 @@
   };
   function showCredentials(id, name, password, isReset) {
     lastCreds = 'Student ID: ' + id + '\nPassword: ' + password;
+    if (window.classproWhatsApp && password) {
+      window.classproWhatsApp.setRecentPin(id, password);
+    }
+    var uObj = (state.data && state.data.users || []).find(function (u) { return u.id === id; }) || { id: id, name: name };
+    var waHref = window.classproWhatsApp
+      ? window.classproWhatsApp.buildLoginUrl({
+          id: id,
+          name: name,
+          batch: uObj.batch || '',
+          phone: uObj.phone || '',
+          whatsapp: uObj.whatsapp || '',
+          password: password
+        })
+      : '';
     openCustomModal(
       '<div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">' +
         '<h3 class="text-lg font-extrabold text-slate-900">' + (isReset ? 'Password updated' : 'Student account created') + '</h3>' +
-        '<p class="text-sm text-slate-500 mt-1">Give these login details to <strong>' + escAttr(name) + '</strong>. The password cannot be shown again later.</p>' +
+        '<p class="text-sm text-slate-500 mt-1">Give these login details to <strong>' + escAttr(name) + '</strong>. The password is kept only for this browser session.</p>' +
         '<div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-4 font-mono text-sm space-y-1.5">' +
           '<div><span class="text-slate-500">Student ID:</span> <strong>' + escAttr(id) + '</strong></div>' +
           '<div><span class="text-slate-500">Password:</span> <strong>' + escAttr(password) + '</strong></div>' +
         '</div>' +
-        '<div class="mt-5 flex justify-end gap-2.5">' +
+        '<div class="mt-5 flex flex-wrap justify-end gap-2.5">' +
+          (waHref ? '<a href="' + escAttr(waHref) + '" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center gap-1.5 shadow-sm">WhatsApp</a>' : '') +
           '<button onclick="copyCreds()" class="px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-50">Copy</button>' +
           '<button onclick="closeCustomModal()" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F]">Done</button>' +
         '</div>' +
@@ -6723,6 +6757,9 @@
     var stu = { id: sid, name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status, role: 'student' };
     state.data.users.push(stu);
     snap.students.set(sid, studentKey(stu));
+    if (window.classproWhatsApp && pw) {
+      window.classproWhatsApp.setRecentPin(sid, pw);
+    }
     closeCustomModal();
     render();
     showCredentials(sid, name, pw, false);
@@ -7236,13 +7273,759 @@
   };
 })();
 </script>
-<script src="pdf-exam-admin.js?v=20261205d"></script>
+<script>
+/* =====================================================================
+   ONE-CLICK WHATSAPP SHARE & BULK STUDENT IMPORT (CSV) + CREDENTIALS EXPORT
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  var PIN_SESSION_KEY = 'classpro_recent_student_pins_v1';
+  var recentPinsMem = {};
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function loadSessionPins() {
+    try {
+      var raw = sessionStorage.getItem(PIN_SESSION_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  function saveSessionPins(map) {
+    try {
+      sessionStorage.setItem(PIN_SESSION_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function setRecentPin(studentId, pin) {
+    if (!studentId || !pin) return;
+    var id = String(studentId).trim().toUpperCase();
+    recentPinsMem[id] = String(pin);
+    var map = loadSessionPins();
+    map[id] = String(pin);
+    saveSessionPins(map);
+  }
+
+  function getRecentPin(studentId) {
+    if (!studentId) return '';
+    var id = String(studentId).trim().toUpperCase();
+    if (recentPinsMem[id]) return recentPinsMem[id];
+    var map = loadSessionPins();
+    if (map[id]) {
+      recentPinsMem[id] = map[id];
+      return map[id];
+    }
+    return '';
+  }
+
+  function clearRecentPins() {
+    recentPinsMem = {};
+    try { sessionStorage.removeItem(PIN_SESSION_KEY); } catch (_) {}
+  }
+
+  function formatSriLankaPhone(raw) {
+    var digits = String(raw == null ? '' : raw).replace(/[^\d]/g, '');
+    if (!digits) return '';
+    if (digits.indexOf('0094') === 0) {
+      digits = digits.slice(2);
+    }
+    if (digits.indexOf('940') === 0 && digits.length >= 12) {
+      digits = '94' + digits.slice(3);
+    } else if (digits.charAt(0) === '0' && digits.length >= 10) {
+      digits = '94' + digits.slice(1);
+    } else if (digits.charAt(0) === '7' && digits.length === 9) {
+      digits = '94' + digits;
+    }
+    return digits.length >= 9 ? digits : '';
+  }
+
+  function calculateGrade(pct) {
+    var n = Number(pct || 0);
+    if (n >= 75) return 'A';
+    if (n >= 65) return 'B';
+    if (n >= 55) return 'C';
+    if (n >= 35) return 'S';
+    return 'W';
+  }
+
+  function lookupStudentById(studentId) {
+    if (!studentId || typeof state === 'undefined' || !state.data || !Array.isArray(state.data.users)) return null;
+    var needle = String(studentId).trim().toUpperCase();
+    return state.data.users.find(function (u) {
+      return u && String(u.id || '').trim().toUpperCase() === needle;
+    }) || null;
+  }
+
+  function portalLoginUrl() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  function buildLoginUrl(opts) {
+    var o = opts || {};
+    var id = String(o.id || o.student_code || '').trim();
+    var name = String(o.name || o.full_name || 'Student').trim();
+    var batch = String(o.batch || '').trim();
+    var pin = o.password || getRecentPin(id);
+    var waDigits = formatSriLankaPhone(o.whatsapp || o.phone || '');
+    var url = portalLoginUrl();
+
+    var lines;
+    if (pin) {
+      lines = [
+        'ආයුබෝවන් ' + name + '! 🎓',
+        'Dasun Kumara — Business Studies Online Exam Portal ගිණුම සාර්ථකව සකසා ඇත.',
+        '',
+        '🌐 Portal URL: ' + url,
+        '🆔 Student ID / Username: ' + id,
+        '🔑 Password / PIN: ' + pin,
+        batch ? ('📚 Batch: ' + batch) : '',
+        '',
+        'ඉහත තොරතුරු භාවිතා කර Portal වෙත පිවිසෙන්න.',
+        '(Sign in at the portal link above using your Student ID & Password.)'
+      ];
+    } else {
+      lines = [
+        'ආයුබෝවන් ' + name + '! 🎓',
+        'Dasun Kumara — Business Studies Online Exam Portal Login Reminder',
+        '',
+        '🌐 Portal URL: ' + url,
+        '🆔 Student ID / Username: ' + id,
+        batch ? ('📚 Batch: ' + batch) : '',
+        '',
+        'ඔබගේ Student ID සහ මුරපදය (Password) භාවිතා කර Portal වෙත පිවිසෙන්න.',
+        '(Please sign in using your Student ID and password.)'
+      ];
+    }
+    var msg = lines.filter(function (x, i) { return x !== '' || (i > 0 && lines[i - 1] !== ''); }).join('\n');
+    return 'https://wa.me/' + waDigits + '?text=' + encodeURIComponent(msg);
+  }
+
+  function buildResultUrl(opts) {
+    var o = opts || {};
+    var stu = o.studentId ? lookupStudentById(o.studentId) : null;
+    var rawPhone = o.phone || (stu ? (stu.whatsapp || stu.phone) : '');
+    var waDigits = formatSriLankaPhone(rawPhone);
+    var name = String(o.studentName || (stu && stu.name) || 'Student').trim();
+    var examTitle = String(o.examTitle || 'Business Studies Exam').trim();
+    var pctNum = Number(o.percentage != null ? o.percentage : 0);
+    var pctStr = (Math.round(pctNum * 10) / 10).toString().replace(/\.0$/, '') + '%';
+    var scoreStr = (o.score != null ? Number(o.score) : '—') +
+      (o.totalMarks ? (' / ' + Number(o.totalMarks)) : '');
+    var grade = o.grade || calculateGrade(pctNum);
+    var rankText = o.rank
+      ? ('#' + o.rank + (o.totalParticipants ? ' / ' + o.totalParticipants : ''))
+      : '—';
+
+    var lines = [
+      'ආයුබෝවන් ' + name + '! 📊',
+      'Dasun Kumara — Business Studies විභාග ප්‍රතිඵලය',
+      '',
+      '📝 Exam: ' + examTitle,
+      '✅ Marks: ' + scoreStr + ' (' + pctStr + ')',
+      '🏅 Grade: ' + grade,
+      o.rank ? ('🏆 Class Rank: ' + rankText) : '',
+      '',
+      'සුබ පැතුම්! දිගටම විශිෂ්ටත්වය කරා යන්න! 🌟',
+      '🌐 Portal: ' + portalLoginUrl()
+    ].filter(function (x, i, arr) { return x !== '' || (i > 0 && arr[i - 1] !== ''); });
+
+    return 'https://wa.me/' + waDigits + '?text=' + encodeURIComponent(lines.join('\n'));
+  }
+
+  function waSvg(size) {
+    var sz = size || 14;
+    return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="shrink-0"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.76 14.12c-.24.68-1.39 1.29-1.93 1.37-.5.07-1.13.1-1.83-.12-.42-.13-.96-.31-1.65-.61-2.91-1.25-4.81-4.18-4.96-4.38-.15-.2-1.19-1.58-1.19-3.02 0-1.44.75-2.15 1.02-2.44.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.59.83 2.02.9 2.17.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.29.77 1.27 1.66 2.06 1.14 1.01 2.1 1.33 2.4 1.48.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.19-.29.39-.24.66-.15.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>';
+  }
+
+  function buildStudentLoginAnchorHtml(student) {
+    if (!student) return '';
+    var hasPin = !!getRecentPin(student.id);
+    var waDigits = formatSriLankaPhone(student.whatsapp || student.phone || '');
+    var href = buildLoginUrl(student);
+    var tip = hasPin
+      ? 'Send WhatsApp Login & Password' + (waDigits ? ' (+' + waDigits + ')' : ' (no phone saved — pick contact)')
+      : 'Send WhatsApp Login Reminder' + (waDigits ? ' (+' + waDigits + ')' : ' (no phone saved — pick contact)');
+    return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(tip) + '" ' +
+      'class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-[#16A34A] text-[#15803D] hover:text-white border border-emerald-200/80 text-xs font-bold inline-flex items-center gap-1 transition whitespace-nowrap">' +
+      waSvg(13) + '<span>' + (hasPin ? 'WhatsApp' : 'Remind') + '</span></a>';
+  }
+
+  function buildResultAnchorHtml(opts) {
+    var o = opts || {};
+    var stu = o.studentId ? lookupStudentById(o.studentId) : null;
+    var waDigits = formatSriLankaPhone(o.phone || (stu ? (stu.whatsapp || stu.phone) : ''));
+    var href = buildResultUrl(o);
+    var tip = waDigits
+      ? 'Send WhatsApp Result (+' + waDigits + ')'
+      : 'No phone number saved — opens WhatsApp to select contact';
+    return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(tip) + '" ' +
+      'class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-[#16A34A] text-[#15803D] hover:text-white border border-emerald-200/80 text-xs font-bold inline-flex items-center gap-1 transition whitespace-nowrap">' +
+      waSvg(13) + '<span>WhatsApp Result</span></a>';
+  }
+
+  window.classproWhatsApp = {
+    formatSriLankaPhone: formatSriLankaPhone,
+    calculateGrade: calculateGrade,
+    setRecentPin: setRecentPin,
+    getRecentPin: getRecentPin,
+    clearRecentPins: clearRecentPins,
+    buildLoginUrl: buildLoginUrl,
+    buildResultUrl: buildResultUrl,
+    buildStudentLoginAnchorHtml: buildStudentLoginAnchorHtml,
+    buildResultAnchorHtml: buildResultAnchorHtml
+  };
+
+  /* ---------------- BULK STUDENT IMPORT (CSV) MODAL ---------------- */
+  var bulkState = {
+    rows: [],
+    createdCredentials: [],
+    skipped: [],
+    failed: [],
+    importing: false,
+    progressDone: 0,
+    progressTotal: 0,
+    defaultExamYearId: '',
+    fileName: ''
+  };
+
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  function triggerCsvDownload(filename, rows) {
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  function parseCsvText(text) {
+    var clean = String(text || '').replace(/^\uFEFF/, '');
+    var rows = [];
+    var row = [];
+    var cur = '';
+    var inQuotes = false;
+
+    for (var i = 0; i < clean.length; i++) {
+      var ch = clean.charAt(i);
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean.charAt(i + 1) === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(cur);
+        cur = '';
+      } else if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && clean.charAt(i + 1) === '\n') i++;
+        row.push(cur);
+        if (row.some(function (cell) { return cell.trim() !== ''; })) rows.push(row);
+        row = [];
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.length > 0 || row.length > 0) {
+      row.push(cur);
+      if (row.some(function (cell) { return cell.trim() !== ''; })) rows.push(row);
+    }
+    return rows;
+  }
+
+  function analyzeCsvRows(csvText, defaultExamYearId) {
+    var matrix = parseCsvText(csvText);
+    if (!matrix.length) return [];
+
+    var headerRow = matrix[0].map(function (h) {
+      return String(h || '').trim().toLowerCase().replace(/[\s\-]+/g, '_');
+    });
+    var findCol = function (aliases) {
+      for (var i = 0; i < headerRow.length; i++) {
+        if (aliases.indexOf(headerRow[i]) !== -1) return i;
+      }
+      return -1;
+    };
+
+    var hasHeader = findCol(['full_name', 'name', 'student_name']) !== -1 || findCol(['phone', 'whatsapp', 'mobile']) !== -1;
+    var idxName = hasHeader ? findCol(['full_name', 'name', 'student_name']) : 0;
+    var idxPhone = hasHeader ? findCol(['phone', 'whatsapp', 'mobile', 'contact']) : 1;
+    var idxBatch = hasHeader ? findCol(['batch', 'exam_year', 'year', 'grade']) : 2;
+    var idxCode = hasHeader ? findCol(['student_code', 'student_id', 'code', 'id', 'index_no']) : 3;
+    var dataRows = hasHeader ? matrix.slice(1) : matrix;
+
+    var existingIds = new Set();
+    var existingNamePhones = new Set();
+    var seqMax = 0;
+    var yearPrefix = 'STU-' + new Date().getFullYear() + '-';
+
+    var users = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.users)) ? state.data.users : [];
+    users.forEach(function (u) {
+      if (!u || u.role !== 'student') return;
+      var sid = String(u.id || '').trim().toUpperCase();
+      if (sid) existingIds.add(sid);
+      var np = String(u.name || '').trim().toLowerCase() + '|' + String(u.phone || '').replace(/\s+/g, '');
+      if (u.name && u.phone) existingNamePhones.add(np);
+      if (sid.indexOf(yearPrefix) === 0) {
+        var tail = parseInt(sid.slice(yearPrefix.length), 10);
+        if (!isNaN(tail) && tail > seqMax) seqMax = tail;
+      }
+    });
+
+    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
+    var defYr = examYears.find(function (y) { return y.id === defaultExamYearId; }) || examYears[0] || null;
+
+    var seenCsvIds = new Set();
+    var seenCsvNamePhone = new Set();
+
+    var nextAutoCode = function () {
+      var candidate = '';
+      do {
+        seqMax += 1;
+        candidate = yearPrefix + String(seqMax).padStart(3, '0');
+      } while (existingIds.has(candidate) || seenCsvIds.has(candidate));
+      return candidate;
+    };
+
+    var resolveBatchAndYear = function (rawBatch) {
+      var s = String(rawBatch || '').trim();
+      if (s && /^\d{4}$/.test(s)) s = s + ' A/L';
+      if (s) {
+        var lower = s.toLowerCase();
+        var ym = s.match(/\b(20\d{2})\b/);
+        var matched = examYears.find(function (y) {
+          return String(y.year) === (ym ? ym[1] : '') ||
+            String(y.label || '').trim().toLowerCase() === lower ||
+            (y.year + ' a/l') === lower;
+        });
+        if (matched) return { batch: matched.year + ' A/L', examYearId: matched.id };
+        return { batch: s, examYearId: defYr ? defYr.id : null };
+      }
+      if (defYr) return { batch: defYr.year + ' A/L', examYearId: defYr.id };
+      return { batch: new Date().getFullYear() + ' A/L', examYearId: null };
+    };
+
+    return dataRows.map(function (cols, idx) {
+      var fullName = idxName >= 0 ? String(cols[idxName] || '').trim() : '';
+      var phone = idxPhone >= 0 ? String(cols[idxPhone] || '').trim() : '';
+      var batchRaw = idxBatch >= 0 ? String(cols[idxBatch] || '').trim() : '';
+      var rawCode = idxCode >= 0 ? String(cols[idxCode] || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+      var isAutoCode = !rawCode;
+      var studentCode = isAutoCode ? nextAutoCode() : rawCode;
+      var resolved = resolveBatchAndYear(batchRaw);
+
+      var status = 'valid';
+      var issue = '';
+
+      if (!fullName) {
+        status = 'invalid';
+        issue = 'Missing full_name';
+      } else if (!/^[A-Z0-9_-]{3,32}$/.test(studentCode)) {
+        status = 'invalid';
+        issue = 'Invalid student_code';
+      } else if (existingIds.has(studentCode) || seenCsvIds.has(studentCode)) {
+        status = 'duplicate';
+        issue = existingIds.has(studentCode) ? 'Student ID already exists' : 'Duplicate Student ID in CSV';
+      } else {
+        var normP = phone.replace(/\s+/g, '');
+        var np = fullName.toLowerCase() + '|' + normP;
+        if (normP && (existingNamePhones.has(np) || seenCsvNamePhone.has(np))) {
+          status = 'duplicate';
+          issue = existingNamePhones.has(np) ? 'Duplicate name & phone in registry' : 'Duplicate row in CSV';
+        } else {
+          seenCsvIds.add(studentCode);
+          if (normP) seenCsvNamePhone.add(np);
+        }
+      }
+
+      return {
+        rowNum: idx + 1,
+        full_name: fullName,
+        phone: phone,
+        waDigits: formatSriLankaPhone(phone),
+        batch: resolved.batch,
+        exam_year_id: resolved.examYearId,
+        student_code: studentCode,
+        isAutoCode: isAutoCode,
+        status: status,
+        issue: issue
+      };
+    });
+  }
+
+  function renderBulkModalContent() {
+    var host = document.getElementById('bulk-import-modal-body');
+    if (!host) return;
+
+    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
+    var rows = bulkState.rows || [];
+    var validRows = rows.filter(function (r) { return r.status === 'valid'; });
+    var dupRows = rows.filter(function (r) { return r.status === 'duplicate'; });
+    var errRows = rows.filter(function (r) { return r.status === 'invalid'; });
+    var created = bulkState.createdCredentials || [];
+
+    var yearOpts = examYears.length
+      ? examYears.slice().sort(function (a, b) { return a.year - b.year; }).map(function (y) {
+          return '<option value="' + esc(y.id) + '" ' + (bulkState.defaultExamYearId === y.id ? 'selected' : '') + '>' + esc(y.label || (y.year + ' A/L')) + '</option>';
+        }).join('')
+      : '<option value="">2026 A/L (Default)</option>';
+
+    var previewHtml = '';
+    if (rows.length > 0) {
+      var shown = rows.slice(0, 120);
+      previewHtml =
+        '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">' +
+          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center"><div class="text-lg font-extrabold text-slate-900">' + rows.length + '</div><div class="text-[11px] font-bold text-slate-500">Total Rows</div></div>' +
+          '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-center"><div class="text-lg font-extrabold text-[#0A8F5B]">' + validRows.length + '</div><div class="text-[11px] font-bold text-emerald-700">Valid to Import</div></div>' +
+          '<div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-center"><div class="text-lg font-extrabold text-amber-800">' + dupRows.length + '</div><div class="text-[11px] font-bold text-amber-700">Duplicates (Skipped)</div></div>' +
+          '<div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-center"><div class="text-lg font-extrabold text-rose-700">' + errRows.length + '</div><div class="text-[11px] font-bold text-rose-600">Invalid Rows</div></div>' +
+        '</div>' +
+        '<div class="border border-slate-200 rounded-2xl overflow-hidden bg-white">' +
+          '<div class="max-h-60 overflow-y-auto">' +
+            '<table class="w-full text-left border-collapse text-xs">' +
+              '<thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">' +
+                '<tr><th class="py-2.5 px-3">#</th><th class="py-2.5 px-3">Student ID</th><th class="py-2.5 px-3">Full Name</th><th class="py-2.5 px-3">Phone</th><th class="py-2.5 px-3">Batch</th><th class="py-2.5 px-3">Check</th></tr>' +
+              '</thead>' +
+              '<tbody class="divide-y divide-slate-100">' +
+                shown.map(function (r) {
+                  var badge = r.status === 'valid'
+                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">Valid</span>'
+                    : r.status === 'duplicate'
+                      ? '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold" title="' + esc(r.issue) + '">Duplicate</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold" title="' + esc(r.issue) + '">' + esc(r.issue || 'Invalid') + '</span>';
+                  return '<tr class="' + (r.status === 'valid' ? '' : 'bg-slate-50/70 opacity-80') + '">' +
+                    '<td class="py-2 px-3 text-slate-400 font-mono">' + r.rowNum + '</td>' +
+                    '<td class="py-2 px-3 font-mono font-bold text-slate-800">' + esc(r.student_code) + (r.isAutoCode ? ' <span class="text-[10px] font-sans px-1.5 py-0.5 rounded bg-[#FFF9DB] text-[#0B1F3F]">auto</span>' : '') + '</td>' +
+                    '<td class="py-2 px-3 font-semibold text-slate-900">' + esc(r.full_name || '—') + '</td>' +
+                    '<td class="py-2 px-3 text-slate-600">' + esc(r.phone || '—') + (r.waDigits ? '<div class="text-[10px] text-emerald-700 font-mono">+' + esc(r.waDigits) + '</div>' : '') + '</td>' +
+                    '<td class="py-2 px-3 text-slate-700">' + esc(r.batch) + '</td>' +
+                    '<td class="py-2 px-3">' + badge + (r.issue && r.status !== 'valid' ? '<div class="text-[10px] text-slate-500 mt-0.5">' + esc(r.issue) + '</div>' : '') + '</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>' +
+          (rows.length > 120 ? '<div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">Showing first 120 of ' + rows.length + ' rows in preview. All valid rows will be imported.</div>' : '') +
+        '</div>';
+    }
+
+    var progressHtml = bulkState.importing
+      ? '<div class="rounded-xl bg-[#FFFDF2] border border-[#EDE0A6] p-3.5 space-y-2">' +
+          '<div class="flex items-center justify-between text-xs font-bold text-[#0B1F3F]">' +
+            '<span>Creating student accounts securely (no email rate limits)…</span>' +
+            '<span>' + bulkState.progressDone + ' / ' + bulkState.progressTotal + '</span>' +
+          '</div>' +
+          '<div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">' +
+            '<div class="h-full bg-[#0A8F5B] transition-all" style="width:' + Math.round((bulkState.progressDone / Math.max(1, bulkState.progressTotal)) * 100) + '%"></div>' +
+          '</div>' +
+        '</div>'
+      : '';
+
+    var resultHtml = created.length || bulkState.failed.length
+      ? '<div class="rounded-2xl border ' + (created.length ? 'border-emerald-200 bg-emerald-50/70' : 'border-amber-200 bg-amber-50') + ' p-4 space-y-3">' +
+          '<div class="flex flex-wrap items-center justify-between gap-3">' +
+            '<div>' +
+              '<div class="text-sm font-extrabold text-slate-900">Import Summary</div>' +
+              '<div class="text-xs text-slate-600 mt-0.5">' +
+                '<strong class="text-[#0A8F5B]">' + created.length + ' created</strong> · ' +
+                '<strong>' + bulkState.skipped.length + ' skipped</strong> · ' +
+                '<strong class="' + (bulkState.failed.length ? 'text-rose-700' : '') + '">' + bulkState.failed.length + ' failed</strong>' +
+              '</div>' +
+            '</div>' +
+            (created.length
+              ? '<button type="button" onclick="window.__downloadBulkCredentialsCsv()" class="px-4 py-2.5 rounded-xl bg-[#0A8F5B] hover:bg-[#08754A] text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2">' +
+                  '<i data-lucide="download" class="w-4 h-4"></i> Download Login Credentials (CSV)' +
+                '</button>'
+              : '') +
+          '</div>' +
+          (bulkState.failed.length
+            ? '<div class="max-h-28 overflow-y-auto rounded-xl bg-white border border-rose-200 p-2.5 text-xs text-rose-700 space-y-1">' +
+                bulkState.failed.slice(0, 20).map(function (f) {
+                  return '<div><strong>' + esc(f.student_code) + '</strong> (' + esc(f.full_name) + '): ' + esc(f.reason) + '</div>';
+                }).join('') +
+              '</div>'
+            : '') +
+        '</div>'
+      : '';
+
+    host.innerHTML =
+      '<div class="space-y-4">' +
+        '<div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+          '<div class="text-xs text-slate-600 space-y-1">' +
+            '<div class="font-extrabold text-slate-900 text-sm">Step 1: Prepare your CSV file</div>' +
+            '<div>Columns: <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono">full_name,phone,batch,student_code</code>. Leave <code class="font-mono">student_code</code> blank to auto-generate <code class="font-mono">STU-' + new Date().getFullYear() + '-001</code>…</div>' +
+          '</div>' +
+          '<button type="button" onclick="window.__downloadSampleStudentCsv()" class="shrink-0 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FFF9DB] border border-slate-200 text-xs font-bold text-[#0B1F3F] inline-flex items-center gap-1.5 shadow-xs">' +
+            '<i data-lucide="file-down" class="w-4 h-4 text-[#0A8F5B]"></i> Download Sample CSV' +
+          '</button>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<div>' +
+            '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Upload CSV File *</label>' +
+            '<input type="file" id="bulk-csv-input" accept=".csv,text/csv" onchange="window.__handleBulkCsvFile(this)" ' + (bulkState.importing ? 'disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#FFC907]" />' +
+            (bulkState.fileName ? '<div class="text-[11px] text-slate-500 mt-1">Loaded: <strong>' + esc(bulkState.fileName) + '</strong></div>' : '') +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Batch (when CSV batch is blank)</label>' +
+            '<select id="bulk-default-year" onchange="window.__setBulkDefaultYear(this.value)" ' + (bulkState.importing ? 'disabled' : '') + ' class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white outline-none focus:border-[#FFC907]">' +
+              yearOpts +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        previewHtml +
+        progressHtml +
+        resultHtml +
+        '<div id="bulk-import-err" role="alert" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>' +
+        '<div class="pt-3 flex flex-wrap justify-end gap-2.5 border-t border-slate-100">' +
+          '<button type="button" onclick="closeCustomModal()" ' + (bulkState.importing ? 'disabled' : '') + ' class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Close</button>' +
+          (validRows.length > 0 && !created.length
+            ? '<button type="button" onclick="window.__runBulkStudentImport()" ' + (bulkState.importing ? 'disabled' : '') + ' class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] shadow-sm disabled:opacity-50">' +
+                (bulkState.importing ? 'Importing…' : ('Import ' + validRows.length + ' Student' + (validRows.length === 1 ? '' : 's'))) +
+              '</button>'
+            : '') +
+        '</div>' +
+      '</div>';
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  window.__downloadSampleStudentCsv = function () {
+    var yr = new Date().getFullYear();
+    triggerCsvDownload('student-import-sample.csv', [
+      ['full_name', 'phone', 'batch', 'student_code'],
+      ['Dilshan Silva', '0771234567', (yr + 1) + ' A/L', ''],
+      ['Nethmi Perera', '+94 71 987 6543', (yr + 2) + ' A/L', 'STU-' + yr + '-010'],
+      ['Kavindu Jayawardena', '0754455667', (yr + 1) + ' A/L', '']
+    ]);
+    showToast('Sample CSV downloaded.', 'success');
+  };
+
+  window.__downloadBulkCredentialsCsv = function () {
+    if (!bulkState.createdCredentials.length) return;
+    var rows = [['full_name', 'student_code', 'username_or_email', 'password', 'batch', 'phone']];
+    bulkState.createdCredentials.forEach(function (c) {
+      rows.push([c.full_name, c.student_code, c.username_or_email, c.password, c.batch, c.phone]);
+    });
+    triggerCsvDownload('student-login-credentials-' + new Date().toISOString().slice(0, 10) + '.csv', rows);
+    showToast('Login credentials CSV downloaded.', 'success');
+  };
+
+  window.__handleBulkCsvFile = function (input) {
+    var file = input && input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('CSV file exceeds 2 MB limit.', 'error');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      bulkState.fileName = file.name;
+      bulkState.createdCredentials = [];
+      bulkState.skipped = [];
+      bulkState.failed = [];
+      bulkState.lastCsvText = String(reader.result || '');
+      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId);
+      renderBulkModalContent();
+    };
+    reader.onerror = function () {
+      showToast('Could not read the selected CSV file.', 'error');
+    };
+    reader.readAsText(file);
+  };
+
+  window.__setBulkDefaultYear = function (val) {
+    bulkState.defaultExamYearId = val;
+    if (bulkState.lastCsvText) {
+      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId);
+      renderBulkModalContent();
+    }
+  };
+
+  window.__runBulkStudentImport = async function () {
+    if (bulkState.importing) return;
+    var validRows = (bulkState.rows || []).filter(function (r) { return r.status === 'valid'; });
+    if (!validRows.length) {
+      showToast('No valid rows to import.', 'error');
+      return;
+    }
+    if (validRows.length > 500) {
+      showToast('Please import at most 500 students per CSV upload.', 'error');
+      return;
+    }
+
+    var errBox = document.getElementById('bulk-import-err');
+    if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+
+    bulkState.importing = true;
+    bulkState.progressDone = 0;
+    bulkState.progressTotal = validRows.length;
+    bulkState.createdCredentials = [];
+    bulkState.skipped = [];
+    bulkState.failed = [];
+    renderBulkModalContent();
+
+    try {
+      var sessRes = await sb.auth.getSession();
+      var token = sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token;
+      if (!token) throw new Error('Your admin session expired. Please sign in again.');
+
+      var examYears = (state.data && state.data.examYears) || [];
+      var defYr = examYears.find(function (y) { return y.id === bulkState.defaultExamYearId; }) || null;
+      var chunkSize = 40;
+
+      for (var i = 0; i < validRows.length; i += chunkSize) {
+        var chunk = validRows.slice(i, i + chunkSize).map(function (r) {
+          return {
+            full_name: r.full_name,
+            phone: r.phone,
+            batch: r.batch,
+            exam_year_id: r.exam_year_id || null,
+            student_code: r.student_code
+          };
+        });
+
+        var resp = await fetch('/api/admin/bulk-students', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token
+          },
+          body: JSON.stringify({
+            students: chunk,
+            default_exam_year_id: bulkState.defaultExamYearId || null,
+            default_batch: defYr ? (defYr.year + ' A/L') : ''
+          })
+        });
+
+        var data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok) {
+          throw new Error((data && data.error) || ('Bulk import API failed (HTTP ' + resp.status + ').'));
+        }
+
+        var createdList = Array.isArray(data.created) ? data.created : [];
+        var skippedList = Array.isArray(data.skipped) ? data.skipped : [];
+        var failedList = Array.isArray(data.failed) ? data.failed : [];
+
+        createdList.forEach(function (c) {
+          bulkState.createdCredentials.push(c);
+          setRecentPin(c.student_code, c.password);
+          var stu = {
+            id: c.student_code,
+            name: c.full_name,
+            email: '',
+            phone: c.phone || '',
+            whatsapp: c.phone || '',
+            batch: c.batch,
+            examYearId: c.exam_year_id || null,
+            institute: '',
+            district: '',
+            status: 'Active',
+            role: 'student'
+          };
+          if (!state.data.users.some(function (u) { return u.id === stu.id; })) {
+            state.data.users.push(stu);
+          }
+          if (typeof snap !== 'undefined' && snap.students && typeof studentKey === 'function') {
+            snap.students.set(stu.id, studentKey(stu));
+          }
+        });
+        bulkState.skipped = bulkState.skipped.concat(skippedList);
+        bulkState.failed = bulkState.failed.concat(failedList);
+
+        bulkState.progressDone = Math.min(validRows.length, i + chunk.length);
+        renderBulkModalContent();
+      }
+
+      render();
+      if (bulkState.createdCredentials.length) {
+        showToast('Imported ' + bulkState.createdCredentials.length + ' student(s)! Download the credentials CSV now.', 'success');
+      } else {
+        showToast('No new student accounts were created. Check skipped/failed details.', 'warning');
+      }
+    } catch (err) {
+      var msg = (err && err.message) ? err.message : String(err);
+      showToast(msg, 'error');
+      bulkState.importing = false;
+      renderBulkModalContent();
+      var boxAfter = document.getElementById('bulk-import-err');
+      if (boxAfter) {
+        boxAfter.textContent = msg;
+        boxAfter.classList.remove('hidden');
+      }
+      return;
+    }
+
+    bulkState.importing = false;
+    renderBulkModalContent();
+  };
+
+  window.openBulkStudentImportModal = function () {
+    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
+    var activeFilter = (typeof state !== 'undefined' && state.examYearFilter && state.examYearFilter !== 'All') ? state.examYearFilter : '';
+    var defaultYear = activeFilter || (examYears[0] ? examYears[0].id : '');
+
+    bulkState = {
+      rows: [],
+      createdCredentials: [],
+      skipped: [],
+      failed: [],
+      importing: false,
+      progressDone: 0,
+      progressTotal: 0,
+      defaultExamYearId: defaultYear,
+      fileName: '',
+      lastCsvText: ''
+    };
+
+    openCustomModal(
+      '<div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">' +
+        '<div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">' +
+          '<div>' +
+            '<h3 class="text-lg font-extrabold text-slate-900">Bulk Student Import (CSV)</h3>' +
+            '<p class="text-xs text-slate-500 mt-0.5">Create up to 500 student accounts with auto-generated 6-digit PINs in one step.</p>' +
+          '</div>' +
+          '<button type="button" onclick="closeCustomModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div id="bulk-import-modal-body"></div>' +
+      '</div>'
+    );
+    renderBulkModalContent();
+  };
+})();
+</script>
+<script src="pdf-exam-admin.js?v=20261205e"></script>
 <script src="pdf-exam-student.js?v=20261205d"></script>
 <script src="backup-restore.js?v=20261204b"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-<script src="ranking-export.js?v=20261205b"></script>
-<script src="ranking-system.js?v=20261205b"></script>
+<script src="ranking-export.js?v=20261205c"></script>
+<script src="ranking-system.js?v=20261205c"></script>
 </body>
 </html>

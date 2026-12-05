@@ -965,13 +965,14 @@
     );
   }
 
-  function leaderboardTableHtml(rows, showMarks, showInstitute) {
+  function leaderboardTableHtml(rows, showMarks, showInstitute, examTitle, totalParticipants) {
     var filtered = applySearchFilter(rows);
     var total = filtered.length;
     var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     if (R.page > pages) R.page = pages;
     var start = (R.page - 1) * PAGE_SIZE;
     var slice = filtered.slice(start, start + PAGE_SIZE);
+    var showWhatsAppCol = isAdmin() && window.classproWhatsApp && typeof window.classproWhatsApp.buildResultAnchorHtml === 'function';
 
     if (!total) {
       return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No students match the selected filters yet.</div>';
@@ -989,6 +990,7 @@
                 (showMarks ? '<th class="py-3.5 px-4 text-right">Marks</th>' : '') +
                 (showMarks ? '<th class="py-3.5 px-4 text-right">%</th>' : '') +
                 '<th class="py-3.5 px-4 text-right hidden sm:table-cell">Time</th>' +
+                (showWhatsAppCol ? '<th class="py-3.5 px-4 text-right">Share</th>' : '') +
               '</tr>' +
             '</thead>' +
             '<tbody class="divide-y divide-slate-100 text-sm">' +
@@ -1017,6 +1019,21 @@
                   (showMarks ? '<td class="py-3 px-4 text-right font-extrabold text-[#0A8F5B] tabular-nums">' + esc(r.score) + (r.total_marks ? '<span class="text-slate-400 font-medium text-xs"> / ' + esc(r.total_marks) + '</span>' : '') + '</td>' : '') +
                   (showMarks ? '<td class="py-3 px-4 text-right font-bold text-slate-900 tabular-nums">' + esc(Number(r.percentage || 0).toFixed(1)) + '%</td>' : '') +
                   '<td class="py-3 px-4 text-right text-xs font-medium text-slate-500 hidden sm:table-cell tabular-nums">' + fmtTime(r.time_taken_sec) + '</td>' +
+                  (showWhatsAppCol
+                    ? '<td class="py-3 px-4 text-right">' +
+                        window.classproWhatsApp.buildResultAnchorHtml({
+                          studentId: r.student_id,
+                          studentName: r.student_name,
+                          phone: r.whatsapp || r.phone || '',
+                          examTitle: examTitle || 'Exam Ranking',
+                          score: r.score,
+                          totalMarks: r.total_marks,
+                          percentage: r.percentage,
+                          rank: rk,
+                          totalParticipants: totalParticipants || total
+                        }) +
+                      '</td>'
+                    : '') +
                 '</tr>'
               );
             }).join('') +
@@ -1161,7 +1178,7 @@
             (R.loadingBoard
               ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Calculating rankings…</div>'
               : selectedGrp
-                ? podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true)
+                ? podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)
                 : '') +
           '</div>' +
         '</div>';
@@ -1196,7 +1213,7 @@
           filtersBarHtml(snap.filters) +
           (R.loadingBoard
             ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Calculating ranking…</div>'
-            : podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true)) +
+            : podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)) +
         '</div>';
     } else {
       body =
@@ -1207,7 +1224,7 @@
           '</div>' +
           filtersBarHtml(snap.filters) +
           podiumHtml(applySearchFilter(snap.rows), true, true) +
-          leaderboardTableHtml(snap.rows, true, true) +
+          leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants) +
         '</div>';
     }
 
@@ -1281,7 +1298,7 @@
         filtersBarHtml(snap.filters) +
         (R.loadingBoard
           ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Loading leaderboard…</div>'
-          : podiumHtml(applySearchFilter(snap.rows), snap.showMarks, snap.showInstitute) + leaderboardTableHtml(snap.rows, snap.showMarks, snap.showInstitute)) +
+          : podiumHtml(applySearchFilter(snap.rows), snap.showMarks, snap.showInstitute) + leaderboardTableHtml(snap.rows, snap.showMarks, snap.showInstitute, snap.title, snap.totalParticipants)) +
       '</div>'
     );
   }

@@ -918,10 +918,41 @@
     }
   }
 
+  function formatSriLankaPhone(raw) {
+    if (window.classproWhatsApp && typeof window.classproWhatsApp.formatSriLankaPhone === 'function') {
+      return window.classproWhatsApp.formatSriLankaPhone(raw);
+    }
+    var digits = String(raw == null ? '' : raw).replace(/[^\d]/g, '');
+    if (!digits) return '';
+    if (digits.indexOf('0094') === 0) digits = digits.slice(2);
+    if (digits.indexOf('940') === 0 && digits.length >= 12) digits = '94' + digits.slice(3);
+    else if (digits.charAt(0) === '0' && digits.length >= 10) digits = '94' + digits.slice(1);
+    else if (digits.charAt(0) === '7' && digits.length === 9) digits = '94' + digits;
+    return digits.length >= 9 ? digits : '';
+  }
+
+  function buildWhatsAppResultUrl(opts) {
+    if (window.classproWhatsApp && typeof window.classproWhatsApp.buildResultUrl === 'function') {
+      return window.classproWhatsApp.buildResultUrl(opts);
+    }
+    var o = opts || {};
+    var wa = formatSriLankaPhone(o.phone || '');
+    var pct = Number(o.percentage || 0);
+    var grade = pct >= 75 ? 'A' : pct >= 65 ? 'B' : pct >= 55 ? 'C' : pct >= 35 ? 'S' : 'W';
+    var msg =
+      'ආයුබෝවන් ' + (o.studentName || 'Student') + '! 📊\n' +
+      'Exam: ' + (o.examTitle || 'Business Studies Exam') + '\n' +
+      'Marks: ' + (o.score != null ? o.score : '—') + (o.totalMarks ? ' / ' + o.totalMarks : '') + ' (' + pct + '%)\n' +
+      'Grade: ' + grade + (o.rank ? ('\nClass Rank: #' + o.rank) : '');
+    return 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg);
+  }
+
   window.rankingExport = {
     exportPdf: exportRankingPdf,
     exportPng: exportRankingPng,
     fmtDuration: fmtDuration,
+    formatSriLankaPhone: formatSriLankaPhone,
+    buildWhatsAppResultUrl: buildWhatsAppResultUrl,
     _paginateRows: paginateRows
   };
 })();
