@@ -937,6 +937,10 @@
         .replace(/'/g, '&#39;');
     }
 
+    function escAttr(v) {
+      return escHtml(v);
+    }
+
     function showToast(message, type = 'success') {
       const container = document.getElementById('toast-root');
       if (!container) return;
