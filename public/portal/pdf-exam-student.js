@@ -958,7 +958,7 @@
         });
       }, 3);
 
-      if (res && res.error && /could not find the function|schema cache|pdfx_submit_exam_safe/i.test(res.error.message || '')) {
+      if (res && res.error && /could not find the function|schema cache|pdfx_submit_exam_safe|pdf_exam_attempts|does not exist/i.test(res.error.message || '')) {
         if (hasDirty()) {
           await flushViaLegacy(S.dirtyAnswers, S.dirtyFlagged, S.pendingTabDelta);
         }

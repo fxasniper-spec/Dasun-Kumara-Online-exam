@@ -122,9 +122,9 @@ BEGIN
   IF to_regclass('public.pdf_exam_keys') IS NOT NULL THEN
     EXECUTE 'CREATE INDEX IF NOT EXISTS idx_pdf_exam_keys_exam_q ON public.pdf_exam_keys (exam_id, q_no)';
   END IF;
-  IF to_regclass('public.pdf_exam_attempts') IS NOT NULL THEN
-    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_pdf_attempts_exam_student ON public.pdf_exam_attempts (exam_id, student_id)';
-    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_pdf_attempts_exam_submitted ON public.pdf_exam_attempts (exam_id, submitted_at DESC)';
+  IF to_regclass('public.pdf_attempts') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_pdf_attempts_exam_student ON public.pdf_attempts (exam_id, student_id)';
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_pdf_attempts_exam_submitted ON public.pdf_attempts (exam_id, submitted_at DESC)';
   END IF;
 END $$;
 
@@ -494,7 +494,7 @@ GRANT EXECUTE ON FUNCTION public.mcq_submit_exam_safe(text, uuid, jsonb, integer
 -- ----------------------------------------------------------------------------
 -- 5. PDF MCQ BATCH SYNC & IDEMPOTENT SUBMIT WRAPPERS
 --    Reduces 40-50 per-click RPCs per student down to ~3-6 coalesced batches
---    while remaining 100% compatible with existing pdf_exam_attempts & RPCs.
+--    while remaining 100% compatible with existing pdf_attempts & RPCs.
 -- ----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION public.pdfx_save_answers_batch(
@@ -568,8 +568,8 @@ BEGIN
   SELECT
     submitted_at, score, correct_count, wrong_count, skipped_count, percentage, auto_submitted
   INTO v_existing
-  FROM public.pdf_exam_attempts
-  WHERE id = p_attempt
+  FROM public.pdf_attempts
+  WHERE id = p_attempt AND student_id = auth.uid()
   LIMIT 1;
 
   IF FOUND AND v_existing.submitted_at IS NOT NULL THEN
