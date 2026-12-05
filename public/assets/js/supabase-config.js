@@ -6,7 +6,7 @@
   'use strict';
 
   window.SUPABASE_CONFIG = {
-    url: 'https://ljedxaupevugltotmatr.supabase.co',
-    publishableKey: 'sb_publishable_phSQUsnR-7J5zeMwzDa87A_BP7oLE6o'
+    url: 'https://lcwfstjcjlqdbdldduvp.supabase.co',
+    publishableKey: 'sb_publishable_Z4p8qkj78XwTLPmuLsRL4A_zToITsqE'
   };
 })();

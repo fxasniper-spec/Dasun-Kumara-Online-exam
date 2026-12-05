@@ -11,6 +11,32 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
+-- 0. PREREQUISITE SECURITY HELPERS (Safe if already defined)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM public.admins WHERE user_id = auth.uid());
+$$;
+
+CREATE OR REPLACE FUNCTION public.pdfx_is_student()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.students
+    WHERE auth_id = auth.uid() AND status = 'Active'
+  );
+$$;
+
+-- ----------------------------------------------------------------------------
 -- 1. ADDITIVE STUDENT COLUMNS (Institute & District)
 -- ----------------------------------------------------------------------------
 ALTER TABLE IF EXISTS public.students
@@ -50,6 +76,23 @@ CREATE TABLE IF NOT EXISTS public.ranking_groups (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Ensure every column queried by GROUP_SELECT_COLS exists even if ranking_groups existed earlier
+ALTER TABLE public.ranking_groups
+  ADD COLUMN IF NOT EXISTS title text,
+  ADD COLUMN IF NOT EXISTS description text,
+  ADD COLUMN IF NOT EXISTS exam_year_id uuid REFERENCES public.exam_years(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS attempt_rule text NOT NULL DEFAULT 'best',
+  ADD COLUMN IF NOT EXISTS combine_mode text NOT NULL DEFAULT 'best_sitting',
+  ADD COLUMN IF NOT EXISTS tie_breaker_time boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS is_published boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS published_at timestamptz,
+  ADD COLUMN IF NOT EXISTS top_limit integer,
+  ADD COLUMN IF NOT EXISTS show_marks boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS show_institute boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS created_by uuid DEFAULT auth.uid(),
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
 CREATE TABLE IF NOT EXISTS public.ranking_group_exams (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   group_id uuid NOT NULL REFERENCES public.ranking_groups(id) ON DELETE CASCADE,
@@ -61,6 +104,29 @@ CREATE TABLE IF NOT EXISTS public.ranking_group_exams (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (group_id, exam_type, exam_id)
 );
+
+ALTER TABLE public.ranking_group_exams
+  ADD COLUMN IF NOT EXISTS group_id uuid,
+  ADD COLUMN IF NOT EXISTS exam_type text,
+  ADD COLUMN IF NOT EXISTS exam_id text,
+  ADD COLUMN IF NOT EXISTS session_label text,
+  ADD COLUMN IF NOT EXISTS weight numeric(6,2) NOT NULL DEFAULT 100,
+  ADD COLUMN IF NOT EXISTS position integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.ranking_group_exams'::regclass
+      AND contype = 'f'
+      AND confrelid = 'public.ranking_groups'::regclass
+  ) THEN
+    ALTER TABLE public.ranking_group_exams
+      ADD CONSTRAINT ranking_group_exams_group_id_fkey
+      FOREIGN KEY (group_id) REFERENCES public.ranking_groups(id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_ranking_groups_published
   ON public.ranking_groups (is_published, created_at DESC);
@@ -663,3 +729,5 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_get_exam_ranking(text, text, text, boolean, text, text, text, timestamptz, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_get_exam_ranking(text, text, text, boolean, text, text, text, timestamptz, timestamptz) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';

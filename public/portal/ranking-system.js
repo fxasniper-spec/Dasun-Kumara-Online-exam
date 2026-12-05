@@ -112,8 +112,11 @@
     return d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: '2-digit' });
   }
   function isMissingSchemaError(err) {
-    var msg = String((err && err.message) || err || '');
-    return /does not exist|schema cache|relation.*ranking_groups|could not find the function.*ranking/i.test(msg);
+    if (!err) return false;
+    var code = String(err.code || '');
+    if (code === '42P01' || code === '42703' || code === 'PGRST200' || code === 'PGRST204') return true;
+    var msg = String(err.message || err || '');
+    return /does not exist|schema cache|could not find a relationship|relation.*ranking_groups|could not find the function.*ranking/i.test(msg);
   }
 
   /* -------------------------------------------------------------------
@@ -467,6 +470,11 @@
       var res = await resilient(function () {
         return sb().from('students').select('id,auth_id,name,batch,institute,district,whatsapp,phone');
       }, 2);
+      if (res.error && /institute|district|column.*does not exist|schema cache/i.test(res.error.message || '')) {
+        res = await resilient(function () {
+          return sb().from('students').select('id,auth_id,name,batch,whatsapp,phone');
+        }, 2);
+      }
       if (!res.error && Array.isArray(res.data)) {
         res.data.forEach(function (s) {
           var rec = {
@@ -1469,10 +1477,22 @@
     return (
       '<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 space-y-2">' +
         '<div class="font-extrabold text-sm">Ranking Database Tables Not Installed Yet</div>' +
-        '<p class="text-xs leading-relaxed">Run <code class="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono">public/portal/sql/ranking-system.sql</code> in Supabase Dashboard → SQL Editor to unlock Ranking Groups, Student Institute filtering, and Published Student Rankings. Meanwhile, you can use <strong>Single Exam Rankings</strong> (for MCQ) or the <strong>30-Student Sample Preview</strong>.</p>' +
+        '<p class="text-xs leading-relaxed">Run <code class="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono">public/portal/sql/consolidated-portal-fix.sql</code> (or <code class="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono">public/portal/sql/ranking-system.sql</code>) in Supabase Dashboard → SQL Editor to unlock Ranking Groups, Student Institute filtering, and Published Student Rankings. Meanwhile, you can use <strong>Single Exam Rankings</strong> (for MCQ) or the <strong>30-Student Sample Preview</strong>.</p>' +
         '<div class="flex flex-wrap gap-2 pt-1">' +
           '<button type="button" onclick="rankingPortal.reload()" class="px-3.5 py-2 rounded-xl bg-[#FFC907] text-[#0B1F3F] text-xs font-bold">Retry Connection</button>' +
           '<button type="button" onclick="rankingPortal.setTab(\'demo\')" class="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold">Open 30-Student Sample Preview</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderErrorBanner(msg) {
+    return (
+      '<div class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900 space-y-2">' +
+        '<div class="font-extrabold text-sm">Could Not Load Rankings</div>' +
+        '<p class="text-xs leading-relaxed">' + esc(msg) + '</p>' +
+        '<div class="flex flex-wrap gap-2 pt-1">' +
+          '<button type="button" onclick="rankingPortal.reload()" class="px-3.5 py-2 rounded-xl bg-[#FFC907] text-[#0B1F3F] text-xs font-bold">Retry Connection</button>' +
         '</div>' +
       '</div>'
     );
@@ -1526,6 +1546,8 @@
     var body = '';
     if (R.setupMissing && R.tab === 'groups') {
       body = renderSetupBanner();
+    } else if (R.errorMsg && R.tab === 'groups') {
+      body = renderErrorBanner(R.errorMsg);
     } else if (R.tab === 'groups') {
       var multiBar = '';
       if (R.groups.length >= 2) {
@@ -1710,6 +1732,9 @@
 
     if (R.setupMissing) {
       return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">Rankings are not enabled yet. Check back soon.</div>';
+    }
+    if (R.errorMsg) {
+      return renderErrorBanner(R.errorMsg);
     }
     if (R.loadingGroups) {
       return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Loading published rankings…</div>';
