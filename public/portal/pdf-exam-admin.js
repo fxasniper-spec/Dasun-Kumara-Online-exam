@@ -309,6 +309,7 @@
       f(L('f_cdn'), '<input id="px-cdn" type="url" maxlength="500" placeholder="https://cdn.example.com/papers/exam.pdf" value="' + v('external_pdf_url', '') + '" class="' + INP + '" />' +
         '<p class="text-[11px] text-slate-500 mt-1">' + L('f_cdn_h') + '</p>') +
       (lk ? '<p class="text-xs font-semibold text-amber-700 bg-amber-50 rounded-xl p-3">' + L('locked') + '</p>' : '') +
+      '<div id="px-modal-err" role="alert" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>' +
       '<div class="pt-3 flex justify-end gap-2 border-t border-slate-100">' + btn(L('cancel'), 'closeCustomModal()') +
       '<button type="submit" id="px-save" class="px-5 py-2 rounded-xl text-sm font-bold ' + BLUE + '">' + L('save') + '</button></div></form></div>');
   }
@@ -328,20 +329,54 @@
     return token;
   }
 
+  function setModalError(msg) {
+    var box = $('px-modal-err');
+    if (!box) return;
+    if (!msg) {
+      box.textContent = '';
+      box.classList.add('hidden');
+      return;
+    }
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
   async function uploadPdfToR2(file) {
     var token = await getAccessToken();
+    var formData = new FormData();
+    formData.append('file', file, file.name || 'exam.pdf');
+
     var resp = await fetch('/api/r2/upload', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/pdf',
-        'Authorization': 'Bearer ' + token,
-        'X-File-Name': encodeURIComponent(file.name || 'exam.pdf')
+        'Authorization': 'Bearer ' + token
       },
-      body: file
+      body: formData
     });
-    var data = await resp.json().catch(function () { return {}; });
-    if (!resp.ok || !data.publicUrl) {
-      throw new Error(data.error || ('Cloudflare R2 upload failed (HTTP ' + resp.status + ')'));
+
+    var rawText = '';
+    var data = {};
+    try {
+      rawText = await resp.text();
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch (_) {
+      data = {};
+    }
+
+    if (!resp.ok) {
+      if (resp.status === 413) {
+        throw new Error('PDF file exceeds the server upload size limit (4.5 MB on standard Vercel plan). Please compress the PDF or paste a direct R2/CDN URL.');
+      }
+      var errMsg = (data && data.error)
+        ? data.error
+        : (resp.status === 404 || resp.status === 405
+            ? 'PDF upload API route (/api/r2/upload) was not found or returned HTTP ' + resp.status + '.'
+            : ('Cloudflare R2 upload failed (HTTP ' + resp.status + ').'));
+      throw new Error(errMsg);
+    }
+
+    if (!data || typeof data.publicUrl !== 'string' || !isValidHttpsUrl(data.publicUrl)) {
+      throw new Error('Cloudflare R2 upload did not return a valid public PDF URL. Exam was not saved.');
     }
     return data;
   }
@@ -364,10 +399,11 @@
 
   async function save(ev, id) {
     ev.preventDefault();
+    setModalError('');
     var e = id ? byId(id) : null, lk = e && locked(e.id), g = function (k) { var el = $('px-' + k); return el ? el.value.trim() : ''; };
     var row = { title: g('title'), subject: g('subject') || null, grade: g('grade') || null, duration_min: +g('dur'), exam_year_id: g('year') || null };
     var cdnUrl = g('cdn');
-    if (cdnUrl && !isValidHttpsUrl(cdnUrl)) { showToast(L('e_cdn'), 'error'); return; }
+    if (cdnUrl && !isValidHttpsUrl(cdnUrl)) { setModalError(L('e_cdn')); showToast(L('e_cdn'), 'error'); return; }
     row.external_pdf_url = cdnUrl || null;
 
     var bad = !row.title || !(Number.isInteger(row.duration_min) && row.duration_min >= 1 && row.duration_min <= 600);
@@ -376,11 +412,11 @@
       bad = bad || !(Number.isInteger(row.question_count) && row.question_count >= 1 && row.question_count <= 200) ||
         !(row.marks_per_question > 0) || !(row.negative_marks >= 0) || [4, 5, 6].indexOf(row.option_count) < 0;
     }
-    if (bad) { showToast(L('e_num'), 'error'); return; }
+    if (bad) { setModalError(L('e_num')); showToast(L('e_num'), 'error'); return; }
     var file = lk ? null : ($('px-file') && $('px-file').files[0]);
-    if (!e && !file && !cdnUrl) { showToast(L('e_need'), 'error'); return; }
+    if (!e && !file && !cdnUrl) { setModalError(L('e_need')); showToast(L('e_need'), 'error'); return; }
     var err = await checkPdf(file);
-    if (err) { showToast(err, 'error'); return; }
+    if (err) { setModalError(err); showToast(err, 'error'); return; }
     var b = $('px-save'); b.disabled = true;
     var r2Key = null;
     var r2PublicUrl = null;
@@ -389,12 +425,18 @@
         var r2Res = await uploadPdfToR2(file);
         r2Key = r2Res.key || null;
         r2PublicUrl = r2Res.publicUrl;
+        if (!isValidHttpsUrl(r2PublicUrl)) {
+          throw new Error('Cloudflare R2 upload returned an invalid URL. Exam was not saved.');
+        }
         row.external_pdf_url = r2PublicUrl;
         row.pdf_path = r2PublicUrl;
         row.pdf_size = r2Res.size || file.size;
       } else if (!e && cdnUrl) {
         row.pdf_path = row.pdf_path || cdnUrl;
         row.pdf_size = row.pdf_size || 0;
+      }
+      if (!e && !isValidHttpsUrl(row.external_pdf_url) && !isValidHttpsUrl(row.pdf_path)) {
+        throw new Error('A valid PDF URL is required before saving this exam.');
       }
       var res;
       if (e) {
@@ -430,7 +472,12 @@
         }
       }
       closeCustomModal(); showToast(L('ok_saved')); await load(true);
-    } catch (x) { b.disabled = false; showToast(x.message || String(x), 'error'); }
+    } catch (x) {
+      b.disabled = false;
+      var msg = (x && x.message) ? x.message : String(x);
+      setModalError('Upload / Save Error: ' + msg);
+      showToast(msg, 'error');
+    }
   }
 
   function del(id) {

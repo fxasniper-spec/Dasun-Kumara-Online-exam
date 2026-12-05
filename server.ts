@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Busboy from 'busboy';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
@@ -157,56 +158,124 @@ function extractSafeR2Key(rawKey: unknown, rawUrl: unknown, publicBase: string):
   return candidate;
 }
 
+function parseMultipartPdf(req: Request): Promise<{ buffer: Buffer; filename: string }> {
+  return new Promise((resolve, reject) => {
+    const busboy = Busboy({
+      headers: req.headers,
+      limits: {
+        fileSize: MAX_PDF_BYTES,
+        files: 1,
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    let filename = 'exam.pdf';
+    let foundFile = false;
+    let truncated = false;
+
+    busboy.on('file', (fieldname, fileStream, info) => {
+      if (fieldname !== 'file' || foundFile) {
+        fileStream.resume();
+        return;
+      }
+      foundFile = true;
+      if (info && typeof info.filename === 'string' && info.filename) {
+        filename = info.filename;
+      }
+      fileStream.on('data', (chunk: Buffer) => {
+        chunks.push(chunk);
+      });
+      fileStream.on('limit', () => {
+        truncated = true;
+      });
+    });
+
+    busboy.on('error', (err) => reject(err));
+    busboy.on('finish', () => {
+      if (truncated) {
+        reject(Object.assign(new Error('PDF exceeds the 10 MB limit.'), { status: 413 }));
+        return;
+      }
+      if (!foundFile) {
+        reject(Object.assign(new Error('No PDF file found in multipart form field "file".'), { status: 400 }));
+        return;
+      }
+      resolve({ buffer: Buffer.concat(chunks), filename });
+    });
+
+    req.pipe(busboy);
+  });
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
 
-  app.post(
-    '/api/r2/upload',
-    requireAdmin,
-    express.raw({ type: 'application/pdf', limit: '11mb' }),
-    async (req: Request, res: Response) => {
-      try {
-        const body = req.body;
-        if (!Buffer.isBuffer(body) || body.length < 100) {
+  const rawPdfParser = express.raw({ type: 'application/pdf', limit: '11mb' });
+
+  app.post('/api/r2/upload', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      let pdfBuffer: Buffer;
+      let originalName: unknown = req.headers['x-file-name'];
+
+      if (contentType.includes('multipart/form-data')) {
+        const parsed = await parseMultipartPdf(req);
+        pdfBuffer = parsed.buffer;
+        originalName = parsed.filename || originalName;
+      } else if (contentType.includes('application/pdf')) {
+        await new Promise<void>((resolve, reject) => {
+          rawPdfParser(req, res, (err) => (err ? reject(err) : resolve()));
+        });
+        if (!Buffer.isBuffer(req.body)) {
           res.status(400).json({ error: 'Uploaded file is not a valid PDF.' });
           return;
         }
-        if (body.length > MAX_PDF_BYTES) {
-          res.status(413).json({ error: 'PDF exceeds the 10 MB limit.' });
-          return;
-        }
-        if (body.subarray(0, 5).toString('ascii') !== '%PDF-') {
-          res.status(400).json({ error: 'File header is not a valid PDF.' });
-          return;
-        }
-
-        const cfg = getR2Config();
-        const s3 = createR2Client(cfg);
-        const fileName = buildSafePdfKey(req.headers['x-file-name']);
-
-        await s3.send(
-          new PutObjectCommand({
-            Bucket: cfg.bucketName,
-            Key: fileName,
-            Body: body,
-            ContentType: 'application/pdf',
-            CacheControl: 'public, max-age=31536000, immutable',
-          })
-        );
-
-        const publicUrl = `${cfg.publicUrl}/${fileName}`;
-        res.json({
-          publicUrl,
-          key: fileName,
-          size: body.length,
-        });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Cloudflare R2 upload failed.';
-        res.status(500).json({ error: message });
+        pdfBuffer = req.body;
+      } else {
+        res.status(415).json({ error: 'Unsupported Content-Type. Expected multipart/form-data or application/pdf.' });
+        return;
       }
+
+      if (pdfBuffer.length < 100) {
+        res.status(400).json({ error: 'Uploaded file is not a valid PDF.' });
+        return;
+      }
+      if (pdfBuffer.length > MAX_PDF_BYTES) {
+        res.status(413).json({ error: 'PDF exceeds the 10 MB limit.' });
+        return;
+      }
+      if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        res.status(400).json({ error: 'File header is not a valid PDF.' });
+        return;
+      }
+
+      const cfg = getR2Config();
+      const s3 = createR2Client(cfg);
+      const fileName = buildSafePdfKey(originalName);
+
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: cfg.bucketName,
+          Key: fileName,
+          Body: pdfBuffer,
+          ContentType: 'application/pdf',
+          CacheControl: 'public, max-age=31536000, immutable',
+        })
+      );
+
+      const publicUrl = `${cfg.publicUrl}/${fileName}`;
+      res.json({
+        publicUrl,
+        key: fileName,
+        size: pdfBuffer.length,
+      });
+    } catch (err) {
+      const status = typeof (err as { status?: unknown })?.status === 'number' ? (err as { status: number }).status : 500;
+      const message = err instanceof Error ? err.message : 'Cloudflare R2 upload failed.';
+      res.status(status).json({ error: message });
     }
-  );
+  });
 
   app.delete(
     '/api/r2/object',
