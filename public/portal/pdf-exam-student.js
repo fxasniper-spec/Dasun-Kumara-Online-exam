@@ -373,7 +373,11 @@
 
   /* ---------- Persistent Cached + Memory-Bounded PDF Viewer ---------- */
   async function fetchPdfArrayBufferWithRetry() {
-    var extUrl = S.exam && isValidHttpsUrl(S.exam.external_pdf_url) ? S.exam.external_pdf_url : '';
+    var extUrl = S.exam && (
+      isValidHttpsUrl(S.exam.external_pdf_url)
+        ? S.exam.external_pdf_url
+        : (isValidHttpsUrl(S.exam.pdf_path) ? S.exam.pdf_path : '')
+    );
     var downloadUrl = extUrl;
     if (!downloadUrl) {
       var signed = await resilient(function () { return sb().storage.from('exam-pdfs').createSignedUrl(S.exam.pdf_path, 3600); }, 3);

@@ -21,8 +21,8 @@
     f_marks: ['Marks per question', 'ප්‍රශ්නයකට ලකුණු'], f_neg: ['Negative marking (marks lost per wrong answer, 0 = off)', 'වැරදි පිළිතුරකට අඩුවන ලකුණු (0 = නැත)'],
     f_opt: ['Options per question', 'ප්‍රශ්නයකට විකල්ප ගණන'], f_year: ['Exam year', 'විභාග වර්ෂය'], f_year_all: ['All students', 'සියලුම සිසුන්'],
     f_pdf: ['Question paper (PDF, max 10 MB)', 'ප්‍රශ්න පත්‍රය (PDF, උපරිම 10 MB)'], f_pdf_keep: ['Leave empty to keep the current PDF.', 'වත්මන් PDF එක තබා ගැනීමට හිස්ව තබන්න.'],
-    f_cdn: ['External CDN PDF URL (optional — saves Supabase Free Plan 5 GB egress)', 'බාහිර CDN PDF සබැඳිය (විකල්ප — Supabase Egress ඉතිරි කරයි)'],
-    f_cdn_h: ['Recommended for 200+ concurrent students (e.g. Cloudflare R2, jsDelivr, or HTTPS PDF URL). Leave empty to use Supabase Storage.', 'සිසුන් 200+ සඳහා නිර්දේශිතයි (උදා: Cloudflare R2 හෝ HTTPS PDF සබැඳිය). Supabase Storage භාවිතයට හිස්ව තබන්න.'],
+    f_cdn: ['External CDN PDF URL (optional — auto-filled when uploading to Cloudflare R2)', 'බාහිර CDN PDF සබැඳිය (විකල්ප — Cloudflare R2 වෙත උඩුගත කළ විට ස්වයංක්‍රීයව පිරේ)'],
+    f_cdn_h: ['Uploaded PDFs are stored on Cloudflare R2. You can also paste an existing HTTPS PDF URL here.', 'උඩුගත කරන PDF ගොනු Cloudflare R2 හි සුරැකේ. වලංගු HTTPS PDF සබැඳියක්ද මෙහි ඇතුළත් කළ හැකිය.'],
     locked: ['Students already started this exam, so questions, options, marks and PDF are locked.', 'සිසුන් දැනටමත් ආරම්භ කර ඇත; ප්‍රශ්න, විකල්ප, ලකුණු සහ PDF වෙනස් කළ නොහැක.'],
     save: ['Save', 'සුරකින්න'], cancel: ['Cancel', 'අවලංගු'], del: ['Delete', 'මකන්න'], back: ['Back', 'ආපසු'],
     key: ['Answer key', 'පිළිතුරු පත්‍රය'], results: ['Results', 'ප්‍රතිඵල'], publish: ['Publish', 'පළ කරන්න'], unpublish: ['Unpublish', 'පළ කිරීම නවත්වන්න'],
@@ -321,6 +321,47 @@
     return String.fromCharCode.apply(null, h) === '%PDF-' ? null : L('e_pdf');
   }
 
+  async function getAccessToken() {
+    var sessRes = await sb().auth.getSession();
+    var token = sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token;
+    if (!token) throw new Error('Your admin session expired. Please sign in again.');
+    return token;
+  }
+
+  async function uploadPdfToR2(file) {
+    var token = await getAccessToken();
+    var resp = await fetch('/api/r2/upload', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Authorization': 'Bearer ' + token,
+        'X-File-Name': encodeURIComponent(file.name || 'exam.pdf')
+      },
+      body: file
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok || !data.publicUrl) {
+      throw new Error(data.error || ('Cloudflare R2 upload failed (HTTP ' + resp.status + ')'));
+    }
+    return data;
+  }
+
+  async function deleteR2Object(payload) {
+    try {
+      var token = await getAccessToken();
+      await fetch('/api/r2/object', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(payload)
+      });
+    } catch (_) {
+      // Ignore cleanup failures when deleting old/orphaned objects
+    }
+  }
+
   async function save(ev, id) {
     ev.preventDefault();
     var e = id ? byId(id) : null, lk = e && locked(e.id), g = function (k) { var el = $('px-' + k); return el ? el.value.trim() : ''; };
@@ -341,16 +382,18 @@
     var err = await checkPdf(file);
     if (err) { showToast(err, 'error'); return; }
     var b = $('px-save'); b.disabled = true;
-    var up = null;
+    var r2Key = null;
+    var r2PublicUrl = null;
     try {
       if (file) {
-        var uid = (await sb().auth.getUser()).data.user.id;
-        up = uid + '/' + Date.now() + '-' + genCode() + '.pdf';
-        var u = await sb().storage.from(BUCKET).upload(up, file, { contentType: 'application/pdf', upsert: false });
-        if (u.error) throw u.error;
-        row.pdf_path = up; row.pdf_size = file.size;
+        var r2Res = await uploadPdfToR2(file);
+        r2Key = r2Res.key || null;
+        r2PublicUrl = r2Res.publicUrl;
+        row.external_pdf_url = r2PublicUrl;
+        row.pdf_path = r2PublicUrl;
+        row.pdf_size = r2Res.size || file.size;
       } else if (!e && cdnUrl) {
-        row.pdf_path = row.pdf_path || ('external:' + genCode());
+        row.pdf_path = row.pdf_path || cdnUrl;
         row.pdf_size = row.pdf_size || 0;
       }
       var res;
@@ -360,7 +403,6 @@
           var fallbackUpd = Object.assign({}, row);
           delete fallbackUpd.external_pdf_url;
           res = await sb().from('pdf_exams').update(fallbackUpd).eq('id', e.id).select().single();
-          if (!res.error && cdnUrl) showToast('Saved without CDN URL — run supabase-free-plan-optimization.sql first.', 'info');
         }
       } else {
         for (var i = 0; i < 5; i++) {
@@ -370,14 +412,22 @@
             var fallbackIns = Object.assign({}, row);
             delete fallbackIns.external_pdf_url;
             res = await sb().from('pdf_exams').insert(fallbackIns).select().single();
-            if (!res.error && cdnUrl) showToast('Saved without CDN URL — run supabase-free-plan-optimization.sql first.', 'info');
           }
           if (!res.error || res.error.code !== '23505') break;
         }
       }
-      if (res.error) { if (up) await sb().storage.from(BUCKET).remove([up]); throw res.error; }
-      if (e && up && e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
-        await sb().storage.from(BUCKET).remove([e.pdf_path]);
+      if (res.error) {
+        if (r2Key) await deleteR2Object({ key: r2Key });
+        throw res.error;
+      }
+      if (e && r2PublicUrl) {
+        if (e.pdf_path && e.pdf_path.indexOf('external:') !== 0 && !isValidHttpsUrl(e.pdf_path)) {
+          await sb().storage.from(BUCKET).remove([e.pdf_path]);
+        } else if (e.external_pdf_url && e.external_pdf_url !== r2PublicUrl) {
+          await deleteR2Object({ url: e.external_pdf_url });
+        } else if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && e.pdf_path !== r2PublicUrl) {
+          await deleteR2Object({ url: e.pdf_path });
+        }
       }
       closeCustomModal(); showToast(L('ok_saved')); await load(true);
     } catch (x) { b.disabled = false; showToast(x.message || String(x), 'error'); }
@@ -392,7 +442,11 @@
       try {
         var r = await sb().from('pdf_exams').delete().eq('id', id);
         if (r.error) { showToast(r.error.message, 'error'); return; }
-        if (e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
+        if (e.external_pdf_url && isValidHttpsUrl(e.external_pdf_url)) {
+          await deleteR2Object({ url: e.external_pdf_url });
+        } else if (e.pdf_path && isValidHttpsUrl(e.pdf_path)) {
+          await deleteR2Object({ url: e.pdf_path });
+        } else if (e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
           await sb().storage.from(BUCKET).remove([e.pdf_path]);
         }
         showToast(L('ok_del'), 'info'); load(true);
@@ -477,8 +531,11 @@
   async function openPdf(id) {
     var e = byId(id); if (!e) return;
     var w = window.open('', '_blank');
-    if (e.external_pdf_url && isValidHttpsUrl(e.external_pdf_url)) {
-      if (w) w.location = e.external_pdf_url; else showToast('Please allow pop-ups to open the PDF.', 'error');
+    var directUrl = isValidHttpsUrl(e.external_pdf_url)
+      ? e.external_pdf_url
+      : (isValidHttpsUrl(e.pdf_path) ? e.pdf_path : '');
+    if (directUrl) {
+      if (w) w.location = directUrl; else showToast('Please allow pop-ups to open the PDF.', 'error');
       return;
     }
     var r = await resilient(function () { return sb().storage.from(BUCKET).createSignedUrl(e.pdf_path, 600); }, 2);
