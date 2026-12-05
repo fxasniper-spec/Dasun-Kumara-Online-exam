@@ -6167,6 +6167,7 @@
     if (window.cpRebuildBatches) window.cpRebuildBatches();
     takeSnapshot();
   }
+  window.__classproRefreshAdminData = loadAdminData;
 
   function isTransientError(err) {
     if (!err) return false;
@@ -7891,7 +7892,11 @@
     renderBulkModalContent();
 
     try {
-      var sessRes = await sb.auth.getSession();
+      var sbClient = window.__classproSb;
+      if (!sbClient || !sbClient.auth) {
+        throw new Error('Supabase client is not initialized yet. Please refresh the page and try again.');
+      }
+      var sessRes = await sbClient.auth.getSession();
       var token = sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token;
       if (!token) throw new Error('Your admin session expired. Please sign in again.');
 
@@ -7951,15 +7956,20 @@
           if (!state.data.users.some(function (u) { return u.id === stu.id; })) {
             state.data.users.push(stu);
           }
-          if (typeof snap !== 'undefined' && snap.students && typeof studentKey === 'function') {
-            snap.students.set(stu.id, studentKey(stu));
-          }
         });
         bulkState.skipped = bulkState.skipped.concat(skippedList);
         bulkState.failed = bulkState.failed.concat(failedList);
 
         bulkState.progressDone = Math.min(validRows.length, i + chunk.length);
         renderBulkModalContent();
+      }
+
+      if (bulkState.createdCredentials.length && typeof window.__classproRefreshAdminData === 'function') {
+        try {
+          await window.__classproRefreshAdminData();
+        } catch (refreshErr) {
+          console.warn('Could not refresh full admin registry after bulk import:', refreshErr);
+        }
       }
 
       render();
