@@ -12,10 +12,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Google Fonts: Plus Jakarta Sans, JetBrains Mono & Noto Sans Sinhala -->
+  <!-- Google Fonts: Plus Jakarta Sans, Montserrat, JetBrains Mono & Noto Sans Sinhala -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Montserrat:wght@700;800;900&family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script>
     tailwind.config = {
@@ -2676,6 +2676,7 @@
           </td>
           <td class="py-4 px-4">
             ${examYearTag(s)}
+            ${s.institute ? `<div class="text-[11px] font-semibold text-slate-600 mt-1">${escHtml(s.institute)}${s.district ? ` · ${escHtml(s.district)}` : ''}</div>` : (s.district ? `<div class="text-[11px] text-slate-500 mt-1">${escHtml(s.district)}</div>` : '')}
           </td>
           <td class="py-4 px-4 text-slate-600 text-xs">${escHtml(s.phone || 'N/A')}${s.whatsapp ? `<div class="text-[11px] text-emerald-700 font-semibold mt-0.5">WhatsApp: ${escHtml(s.whatsapp)}</div>` : ''}${s.nic ? `<div class="text-[11px] text-slate-500 font-mono mt-0.5">NIC: ${escHtml(s.nic)}</div>` : ''}</td>
           <td class="py-4 px-4">
@@ -5965,7 +5966,7 @@
   }
 
   function mapStudent(r) {
-    return { id: r.id, name: r.name, email: r.email || '', phone: r.phone || '', batch: r.batch, examYearId: r.exam_year_id || null, nic: r.nic || '', whatsapp: r.whatsapp || '', address: r.address || '', status: r.status, role: 'student' };
+    return { id: r.id, name: r.name, email: r.email || '', phone: r.phone || '', batch: r.batch, examYearId: r.exam_year_id || null, institute: r.institute || '', district: r.district || '', nic: r.nic || '', whatsapp: r.whatsapp || '', address: r.address || '', status: r.status, role: 'student' };
   }
   function mapResult(r) {
     return {
@@ -6441,7 +6442,7 @@
     });
   }
   function studentKey(u) {
-    return JSON.stringify([u.name, u.email || '', u.phone || '', u.batch, u.examYearId || null, u.status]);
+    return JSON.stringify([u.name, u.email || '', u.phone || '', u.batch, u.examYearId || null, u.institute || '', u.district || '', u.status]);
   }
   function buildSnapshot(d) {
     var s = { papers: new Map(), students: new Map(), settings: JSON.stringify(d.settings) };
@@ -6497,9 +6498,16 @@
     if (pDel.length) await must(sb.from('papers').delete().in('id', pDel));
     for (var i = 0; i < stUp.length; i++) {
       var u = stUp[i];
-      var upd = { name: u.name, email: u.email || null, phone: u.phone || null, batch: u.batch, status: u.status };
+      var upd = { name: u.name, email: u.email || null, phone: u.phone || null, batch: u.batch, status: u.status, institute: u.institute || null, district: u.district || null };
       if (!state.data.examYearsMissing) upd.exam_year_id = u.examYearId || null;
-      await must(sb.from('students').update(upd).eq('id', u.id));
+      var upRes = await sb.from('students').update(upd).eq('id', u.id);
+      if (upRes.error && /institute|district|column.*does not exist/i.test(upRes.error.message || '')) {
+        delete upd.institute;
+        delete upd.district;
+        await must(sb.from('students').update(upd).eq('id', u.id));
+      } else if (upRes.error) {
+        throw upRes.error;
+      }
     }
     for (var j = 0; j < stDel.length; j++) {
       await must(sb.rpc('admin_delete_student', { p_student: stDel[j] }));
@@ -6590,6 +6598,12 @@
               '<input type="text" id="stu-phone" value="' + escAttr(existing ? existing.phone || '' : '') + '" placeholder="+94 77 123 4567" class="' + inputCls + '" /></div>' +
           '</div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
+            '<div><label class="' + labelCls + '">Institute / Class (for Rankings)</label>' +
+              '<input type="text" id="stu-institute" value="' + escAttr(existing ? existing.institute || '' : '') + '" placeholder="e.g. Sakya Colombo" class="' + inputCls + '" /></div>' +
+            '<div><label class="' + labelCls + '">District (optional)</label>' +
+              '<input type="text" id="stu-district" value="' + escAttr(existing ? existing.district || '' : '') + '" placeholder="e.g. Colombo" class="' + inputCls + '" /></div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
             '<div><label class="' + labelCls + '">Exam Year *</label>' +
               '<select id="stu-examyear" required class="' + inputCls + ' bg-white">' + yearOpts + '</select>' +
               '<p class="text-[11px] text-slate-500 mt-1">The year this student will sit the examination (not the joining year).</p></div>' +
@@ -6645,6 +6659,8 @@
     var name = document.getElementById('stu-name').value.trim();
     var email = document.getElementById('stu-email').value.trim();
     var phone = document.getElementById('stu-phone').value.trim();
+    var institute = (document.getElementById('stu-institute') && document.getElementById('stu-institute').value.trim()) || '';
+    var district = (document.getElementById('stu-district') && document.getElementById('stu-district').value.trim()) || '';
     var examYearId = document.getElementById('stu-examyear').value;
     var yr = (state.data.examYears || []).find(function (y) { return y.id === examYearId; });
     if (!yr) { showToast('Please choose the Exam Year (the year the student will sit the exam).', 'error'); return; }
@@ -6669,7 +6685,7 @@
         if (r.error) { showToast('Password not changed: ' + r.error.message, 'error'); btn.disabled = false; return; }
         resetOk = true;
       }
-      Object.assign(u, { name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, status: status });
+      Object.assign(u, { name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status });
       saveData();
       closeCustomModal();
       render();
@@ -6693,11 +6709,18 @@
       btn.textContent = 'Save Student';
       return;
     }
-    if (!state.data.examYearsMissing) {
-      var link = await sb.from('students').update({ exam_year_id: examYearId }).eq('id', sid);
-      if (link.error) showToast('Student created, but the Exam Year link failed: ' + link.error.message, 'error');
+    var stuPatch = {};
+    if (!state.data.examYearsMissing) stuPatch.exam_year_id = examYearId;
+    if (institute) stuPatch.institute = institute;
+    if (district) stuPatch.district = district;
+    if (Object.keys(stuPatch).length) {
+      var link = await sb.from('students').update(stuPatch).eq('id', sid);
+      if (link.error && /institute|district|column.*does not exist/i.test(link.error.message || '') && stuPatch.exam_year_id) {
+        link = await sb.from('students').update({ exam_year_id: examYearId }).eq('id', sid);
+      }
+      if (link.error) showToast('Student created, but extra fields failed: ' + link.error.message, 'error');
     }
-    var stu = { id: sid, name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, status: status, role: 'student' };
+    var stu = { id: sid, name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status, role: 'student' };
     state.data.users.push(stu);
     snap.students.set(sid, studentKey(stu));
     closeCustomModal();
@@ -7216,5 +7239,10 @@
 <script src="pdf-exam-admin.js?v=20261204a"></script>
 <script src="pdf-exam-student.js?v=20261204a"></script>
 <script src="backup-restore.js?v=20261204b"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+<script src="ranking-export.js?v=20261205b"></script>
+<script src="ranking-system.js?v=20261205b"></script>
 </body>
 </html>
