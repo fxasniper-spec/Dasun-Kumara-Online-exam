@@ -568,6 +568,7 @@
       // Filters
       studentSearch: '',
       studentFilter: 'All',
+      studentInstituteFilter: 'All',
       paperSearch: '',
       resultPaperFilter: 'All',
       data: null
@@ -2647,19 +2648,84 @@
       `;
     }
 
-    // 8.2 Student Management (targeted tbody filter without losing input cursor)
-    function renderStudentRowsHtml(sourceUsers) {
-      const list = sourceUsers || state.data.users;
-      const q = state.studentSearch.toLowerCase();
-      const students = list.filter(u => u.role === 'student').filter(s => {
-        const matchesSearch = !q || String(s.name || '').toLowerCase().includes(q) ||
-                              String(s.id || '').toLowerCase().includes(q) ||
-                              String(s.email || '').toLowerCase().includes(q);
-        const matchesFilter = state.studentFilter === 'All' || s.status === state.studentFilter;
-        return matchesSearch && matchesFilter;
+    // 8.2 Student Management (2-Level Filtering: Exam Year + Institute / Class)
+    function setStudentInstituteFilter(val) {
+      state.studentInstituteFilter = val || 'All';
+      render();
+    }
+    window.setStudentInstituteFilter = setStudentInstituteFilter;
+
+    function getStudentFilterStats(sourceUsers) {
+      const list = sourceUsers || state.data.users || [];
+      const yearScopedStudents = list.filter(u => u && u.role === 'student');
+      const instFilter = state.studentInstituteFilter || 'All';
+      const instLower = instFilter.toLowerCase();
+
+      const instScopedStudents = yearScopedStudents.filter(s => {
+        if (instFilter === 'All') return true;
+        const si = String(s.institute || '').trim();
+        if (instFilter === '__UNASSIGNED__') return !si;
+        return si.toLowerCase() === instLower;
       });
+
+      const q = (state.studentSearch || '').trim().toLowerCase();
+      const filteredStudents = instScopedStudents.filter(s => {
+        const matchesSearch = !q ||
+          String(s.name || '').toLowerCase().includes(q) ||
+          String(s.id || '').toLowerCase().includes(q) ||
+          String(s.email || '').toLowerCase().includes(q) ||
+          String(s.nic || '').toLowerCase().includes(q) ||
+          String(s.phone || '').toLowerCase().includes(q) ||
+          String(s.institute || '').toLowerCase().includes(q);
+        const matchesStatus = state.studentFilter === 'All' || s.status === state.studentFilter;
+        return matchesSearch && matchesStatus;
+      });
+
+      return { yearScopedStudents, instScopedStudents, filteredStudents };
+    }
+
+    function getStudentScopeLabel() {
+      const fullData = state.__real || state.data || {};
+      const years = Array.isArray(fullData.examYears) ? fullData.examYears : [];
+      const yf = state.examYearFilter || 'All';
+      let yearLabel = 'All Years';
+      if (yf === 'none') {
+        yearLabel = 'Unassigned Year';
+      } else if (yf !== 'All') {
+        const yObj = years.find(y => y.id === yf);
+        if (yObj) yearLabel = `${yObj.year} A/L`;
+      }
+
+      const instF = state.studentInstituteFilter || 'All';
+      const instLabel = instF === 'All'
+        ? 'All Institutes'
+        : (instF === '__UNASSIGNED__' ? 'Unassigned Institute' : instF);
+
+      return `${yearLabel} • ${instLabel}`;
+    }
+
+    function renderStudentCountBadgeHtml(sourceUsers) {
+      const { instScopedStudents, filteredStudents } = getStudentFilterStats(sourceUsers);
+      const scopeLabel = getStudentScopeLabel();
+      const isExtraFiltered = !!((state.studentSearch || '').trim() || (state.studentFilter && state.studentFilter !== 'All'));
+      const totalInScope = instScopedStudents.length;
+      const shownCount = filteredStudents.length;
+
+      return `
+        <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#FFF9DB] border border-[#EDE0A6] text-xs font-bold text-[#0B1F3F]">
+          <span class="w-2 h-2 rounded-full bg-[#0A8F5B]"></span>
+          ${isExtraFiltered
+            ? `Showing <strong class="text-[#0A8F5B]">${shownCount}</strong> of <strong>${totalInScope}</strong> ${totalInScope === 1 ? 'student' : 'students'} in <span>${escHtml(scopeLabel)}</span>`
+            : `Showing <strong class="text-[#0A8F5B]">${totalInScope}</strong> ${totalInScope === 1 ? 'student' : 'students'} in <span>${escHtml(scopeLabel)}</span>`
+          }
+        </span>
+      `;
+    }
+
+    function renderStudentRowsHtml(sourceUsers) {
+      const { filteredStudents: students } = getStudentFilterStats(sourceUsers);
       if (students.length === 0) {
-        return `<tr><td colspan="5" class="py-10 text-center text-slate-400">No students match your search criteria.</td></tr>`;
+        return `<tr><td colspan="5" class="py-10 text-center text-slate-400">No students match the selected Exam Year, Institute, or search criteria.</td></tr>`;
       }
       return students.map(s => `
         <tr class="hover:bg-slate-50/70 transition">
@@ -2670,15 +2736,17 @@
               </div>
               <div>
                 <div class="font-bold text-slate-900">${escHtml(s.name)}</div>
-                <div class="text-xs text-slate-500 font-mono">${escHtml(s.id)} • ${escHtml(s.email)}</div>
+                <div class="text-xs text-slate-500 font-mono">${escHtml(s.id)}${s.email ? ` • ${escHtml(s.email)}` : ''}</div>
               </div>
             </div>
           </td>
           <td class="py-4 px-4">
             ${examYearTag(s)}
-            ${s.institute ? `<div class="text-[11px] font-semibold text-slate-600 mt-1">${escHtml(s.institute)}${s.district ? ` · ${escHtml(s.district)}` : ''}</div>` : (s.district ? `<div class="text-[11px] text-slate-500 mt-1">${escHtml(s.district)}</div>` : '')}
+            ${s.institute
+              ? `<div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">${escHtml(s.institute)}${s.district ? ` · <span class="font-medium text-slate-500">${escHtml(s.district)}</span>` : ''}</div>`
+              : (s.district ? `<div class="text-[11px] text-slate-500 mt-1">${escHtml(s.district)}</div>` : '<div class="text-[11px] text-slate-400 mt-1">No institute</div>')}
           </td>
-          <td class="py-4 px-4 text-slate-600 text-xs">${escHtml(s.phone || 'N/A')}${s.whatsapp ? `<div class="text-[11px] text-emerald-700 font-semibold mt-0.5">WhatsApp: ${escHtml(s.whatsapp)}</div>` : ''}${s.nic ? `<div class="text-[11px] text-slate-500 font-mono mt-0.5">NIC: ${escHtml(s.nic)}</div>` : ''}</td>
+          <td class="py-4 px-4 text-slate-600 text-xs">${escHtml(s.phone || 'N/A')}${s.whatsapp && s.whatsapp !== s.phone ? `<div class="text-[11px] text-emerald-700 font-semibold mt-0.5">WhatsApp: ${escHtml(s.whatsapp)}</div>` : ''}${s.nic ? `<div class="text-[11px] text-slate-600 font-mono mt-0.5">NIC: ${escHtml(s.nic)}</div>` : ''}</td>
           <td class="py-4 px-4">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${s.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
               <span class="w-1.5 h-1.5 rounded-full ${s.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
@@ -2709,19 +2777,94 @@
         if (!tbody) { render(); return; }
         const scopeUsers = typeof window.__classproScopedUsers === 'function' ? window.__classproScopedUsers() : state.data.users;
         tbody.innerHTML = renderStudentRowsHtml(scopeUsers);
+        const badgeHost = document.getElementById('student-count-badge');
+        if (badgeHost) badgeHost.innerHTML = renderStudentCountBadgeHtml(scopeUsers);
         if (window.lucide) lucide.createIcons();
       }, 90);
     }
 
+    function renderStudentFilterBarHtml() {
+      const fullData = state.__real || state.data || {};
+      const allStudents = (fullData.users || []).filter(u => u && u.role === 'student');
+      const years = (fullData.examYears || []).slice().sort((a, b) => a.year - b.year);
+      const yf = state.examYearFilter || 'All';
+      const unassignedYearCount = allStudents.filter(u => !u.examYearId).length;
+
+      const yearPill = (id, label, count, inactive) => {
+        const on = yf === id;
+        return `<button type="button" onclick="setExamYearFilter('${escHtml(id)}')" class="shrink-0 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-1.5 transition ${on ? 'bg-[#FFC907] border-[#FFC907] text-[#0B1F3F] shadow-sm' : 'bg-white border-slate-200 text-slate-700 hover:border-[#FFC907] hover:bg-[#FFF9DB]'} ${inactive && !on ? 'opacity-60' : ''}"><span>${escHtml(label)}</span><span class="px-1.5 py-0.5 rounded-md text-[11px] ${on ? 'bg-[#0B1F3F]/10 text-[#0B1F3F]' : 'bg-slate-100 text-slate-600'}">${count}</span></button>`;
+      };
+
+      const yearScoped = (state.data && state.data.users ? state.data.users : []).filter(u => u && u.role === 'student');
+      const managedInstitutes = typeof window.getManagedInstitutes === 'function' ? window.getManagedInstitutes() : [];
+      const instCounts = new Map();
+      yearScoped.forEach(s => {
+        const key = String(s.institute || '').trim();
+        if (!key) return;
+        const lower = key.toLowerCase();
+        instCounts.set(lower, (instCounts.get(lower) || 0) + 1);
+      });
+      const unassignedInstCount = yearScoped.filter(s => !String(s.institute || '').trim()).length;
+      const instFilter = state.studentInstituteFilter || 'All';
+
+      const instPill = (id, label, count) => {
+        const on = id === 'All' || id === '__UNASSIGNED__'
+          ? instFilter === id
+          : String(instFilter).toLowerCase() === String(id).toLowerCase();
+        return `<button type="button" data-inst="${escHtml(id)}" onclick="setStudentInstituteFilter(this.getAttribute('data-inst'))" class="shrink-0 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-1.5 transition ${on ? 'bg-[#0A8F5B] border-[#0A8F5B] text-white shadow-sm' : 'bg-white border-slate-200 text-slate-700 hover:border-[#0A8F5B] hover:bg-emerald-50/50'}"><span>${escHtml(label)}</span><span class="px-1.5 py-0.5 rounded-md text-[11px] ${on ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span></button>`;
+      };
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3.5">
+          <div>
+            <div class="flex items-center justify-between gap-3 mb-2">
+              <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-[#0A8F5B]"></i>
+                <span>Level 1 · Exam Year</span>
+              </div>
+              <button type="button" onclick="navigate('exam-years')" class="text-xs font-bold text-[#0A8F5B] hover:underline">Manage Exam Years →</button>
+            </div>
+            <div class="flex gap-2 overflow-x-auto pb-1">
+              ${yearPill('All', 'All', allStudents.length, false)}
+              ${years.map(y => yearPill(y.id, String(y.year), allStudents.filter(u => u.examYearId === y.id).length, !y.is_active)).join('')}
+              ${unassignedYearCount ? yearPill('none', 'Unassigned', unassignedYearCount, false) : ''}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between gap-3 mb-2">
+              <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <i data-lucide="building-2" class="w-3.5 h-3.5 text-[#0A8F5B]"></i>
+                <span>Level 2 · Institute / Class</span>
+              </div>
+              <button type="button" onclick="openManageInstitutesModal()" class="text-xs font-bold text-[#0A8F5B] hover:underline">Manage Institutes / Classes →</button>
+            </div>
+            <div class="flex gap-2 overflow-x-auto pb-1">
+              ${instPill('All', 'All Institutes', yearScoped.length)}
+              ${managedInstitutes.map(inst => instPill(inst, inst, instCounts.get(inst.toLowerCase()) || 0)).join('')}
+              ${unassignedInstCount ? instPill('__UNASSIGNED__', 'Unassigned', unassignedInstCount) : ''}
+            </div>
+          </div>
+
+          <div id="student-count-badge" class="pt-1 flex flex-wrap items-center justify-between gap-2">
+            ${renderStudentCountBadgeHtml()}
+          </div>
+        </div>
+      `;
+    }
+
     function renderStudentManagement() {
       return `
-        <div class="space-y-6">
+        <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 class="text-2xl font-extrabold text-slate-900">${t('students')}</h1>
-              <p class="text-sm text-slate-500 mt-0.5">Manage enrolled students, Exam Year assignments, and account status.</p>
+              <p class="text-sm text-slate-500 mt-0.5">Manage enrolled students by Exam Year, Institute / Class, and NIC credentials.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 self-start">
+              <button type="button" onclick="openManageInstitutesModal()" class="px-3.5 py-2.5 bg-white hover:bg-[#FFF9DB] text-[#0B1F3F] border border-slate-200 text-sm font-bold rounded-xl shadow-xs flex items-center gap-2 transition">
+                <i data-lucide="building-2" class="w-4 h-4 text-[#0A8F5B]"></i> Manage Institutes / Classes
+              </button>
               <button type="button" onclick="openBulkStudentImportModal()" class="px-4 py-2.5 bg-[#0A8F5B] hover:bg-[#08754A] text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 transition">
                 <i data-lucide="upload" class="w-4 h-4"></i> Bulk Import (CSV)
               </button>
@@ -2731,11 +2874,13 @@
             </div>
           </div>
 
-          <!-- Search & Filter Toolbar -->
+          ${renderStudentFilterBarHtml()}
+
+          <!-- Search & Status Toolbar -->
           <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
             <div class="relative flex-1">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="student-search-input" value="${escHtml(state.studentSearch)}" oninput="updateStudentSearch(this.value)" placeholder="${t('searchPlaceholder')}" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#FFC907] outline-none" />
+              <input type="text" id="student-search-input" value="${escHtml(state.studentSearch)}" oninput="updateStudentSearch(this.value)" placeholder="Search by Name, Student ID, NIC, Phone, or Institute..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-[#FFC907] outline-none" />
             </div>
             <select onchange="state.studentFilter = this.value; render();" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white outline-none">
               <option value="All" ${state.studentFilter === 'All' ? 'selected' : ''}>All Statuses</option>
@@ -2751,8 +2896,8 @@
                 <thead>
                   <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/70">
                     <th class="py-3.5 px-6">Student ID & Name</th>
-                    <th class="py-3.5 px-4">Exam Year</th>
-                    <th class="py-3.5 px-4">Contact</th>
+                    <th class="py-3.5 px-4">Exam Year & Institute</th>
+                    <th class="py-3.5 px-4">Contact & NIC</th>
                     <th class="py-3.5 px-4">${t('status')}</th>
                     <th class="py-3.5 px-6 text-right">${t('actions')}</th>
                   </tr>
@@ -4891,6 +5036,9 @@
     async function saveAdminSettings(e) {
       e.preventDefault();
       const landing = collectLandingFormValues();
+      const prevInstitutes = (state.data.settings && Array.isArray(state.data.settings.institutes))
+        ? state.data.settings.institutes
+        : undefined;
       state.data.settings = {
         instituteName: document.getElementById('set-institute').value.trim() || 'Dasun Kumara Business Studies',
         academicYear: document.getElementById('set-year').value.trim() || '2027–2028 A/L',
@@ -4898,6 +5046,7 @@
         contactEmail: document.getElementById('set-email').value.trim(),
         landing: landing
       };
+      if (prevInstitutes) state.data.settings.institutes = prevInstitutes;
       const btns = document.querySelectorAll('[data-save-settings-btn]');
       btns.forEach(b => { b.disabled = true; b.classList.add('opacity-70'); });
       try {
@@ -6462,7 +6611,7 @@
     });
   }
   function studentKey(u) {
-    return JSON.stringify([u.name, u.email || '', u.phone || '', u.batch, u.examYearId || null, u.institute || '', u.district || '', u.status]);
+    return JSON.stringify([u.name, u.email || '', u.phone || '', u.nic || '', u.batch, u.examYearId || null, u.institute || '', u.district || '', u.status]);
   }
   function buildSnapshot(d) {
     var s = { papers: new Map(), students: new Map(), settings: JSON.stringify(d.settings) };
@@ -6518,14 +6667,17 @@
     if (pDel.length) await must(sb.from('papers').delete().in('id', pDel));
     for (var i = 0; i < stUp.length; i++) {
       var u = stUp[i];
-      var upd = { name: u.name, email: u.email || null, phone: u.phone || null, batch: u.batch, status: u.status, institute: u.institute || null, district: u.district || null };
+      var upd = { name: u.name, email: u.email || null, phone: u.phone || null, nic: u.nic || null, batch: u.batch, status: u.status, institute: u.institute || null, district: u.district || null };
       if (!state.data.examYearsMissing) upd.exam_year_id = u.examYearId || null;
       var upRes = await sb.from('students').update(upd).eq('id', u.id);
-      if (upRes.error && /institute|district|column.*does not exist/i.test(upRes.error.message || '')) {
-        delete upd.institute;
-        delete upd.district;
-        await must(sb.from('students').update(upd).eq('id', u.id));
-      } else if (upRes.error) {
+      for (var retry = 0; retry < 3 && upRes.error && /institute|district|nic|column.*does not exist/i.test(upRes.error.message || ''); retry++) {
+        var msgU = upRes.error.message || '';
+        if (/nic/i.test(msgU)) delete upd.nic;
+        if (/institute/i.test(msgU)) delete upd.institute;
+        if (/district/i.test(msgU)) delete upd.district;
+        upRes = await sb.from('students').update(upd).eq('id', u.id);
+      }
+      if (upRes.error) {
         throw upRes.error;
       }
     }
@@ -6593,9 +6745,76 @@
   var inputCls = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]';
   var labelCls = 'block text-xs font-bold uppercase text-slate-600 mb-1';
 
+  window.handleStudentNicInput = function (el, isExisting) {
+    if (!el || isExisting) return;
+    var pwEl = document.getElementById('stu-password');
+    if (!pwEl) return;
+    if (pwEl.dataset.manualEdit === '1') return;
+    var raw = String(el.value || '').trim().replace(/\s+/g, '').replace(/[vx]$/i, function (m) { return m.toUpperCase(); });
+    if (raw.length >= 6) {
+      pwEl.value = raw.slice(-6);
+    } else if (pwEl.dataset.autoFilled === '1') {
+      pwEl.value = '';
+    }
+    pwEl.dataset.autoFilled = '1';
+  };
+
+  window.handleStudentInstituteSelect = function (sel) {
+    var wrap = document.getElementById('stu-institute-new-wrap');
+    var inp = document.getElementById('stu-institute-new-input');
+    if (!wrap) return;
+    if (sel && sel.value === '__ADD_NEW__') {
+      wrap.classList.remove('hidden');
+      if (inp) setTimeout(function () { inp.focus(); }, 20);
+    } else {
+      wrap.classList.add('hidden');
+    }
+  };
+
+  window.confirmInlineNewInstitute = async function () {
+    var inp = document.getElementById('stu-institute-new-input');
+    var sel = document.getElementById('stu-institute');
+    var wrap = document.getElementById('stu-institute-new-wrap');
+    var name = inp ? inp.value.trim() : '';
+    if (!name) {
+      showToast('Enter an institute / class name first.', 'error');
+      return;
+    }
+    if (typeof window.addManagedInstituteName === 'function') {
+      await window.addManagedInstituteName(name);
+    }
+    if (sel) {
+      var existsOpt = Array.from(sel.options).find(function (o) { return o.value.toLowerCase() === name.toLowerCase(); });
+      if (!existsOpt) {
+        var opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        var addOpt = sel.querySelector('option[value="__ADD_NEW__"]');
+        if (addOpt) sel.insertBefore(opt, addOpt);
+        else sel.appendChild(opt);
+      }
+      sel.value = existsOpt ? existsOpt.value : name;
+    }
+    if (inp) inp.value = '';
+    if (wrap) wrap.classList.add('hidden');
+    showToast('Added "' + name + '" to Managed Institutes.', 'success');
+  };
+
   window.openStudentModal = function (studentId) {
     var existing = studentId ? state.data.users.find(function (u) { return u.id === studentId; }) : null;
     var yearOpts = window.examYearOptionsHtml(existing);
+    var institutes = typeof window.getManagedInstitutes === 'function' ? window.getManagedInstitutes() : [];
+    var currentInst = existing ? String(existing.institute || '').trim() : '';
+    if (currentInst && !institutes.some(function (x) { return x.toLowerCase() === currentInst.toLowerCase(); })) {
+      institutes = institutes.concat([currentInst]);
+    }
+    var instOpts = '<option value="">Select Institute / Class\u2026</option>' +
+      institutes.map(function (inst) {
+        var sel = currentInst && currentInst.toLowerCase() === inst.toLowerCase() ? ' selected' : '';
+        return '<option value="' + escAttr(inst) + '"' + sel + '>' + escAttr(inst) + '</option>';
+      }).join('') +
+      '<option value="__ADD_NEW__">+ Add New Institute...</option>';
+
     openCustomModal(
       '<div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">' +
         '<div class="flex items-center justify-between pb-4 border-b border-slate-100">' +
@@ -6606,20 +6825,31 @@
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
             '<div><label class="' + labelCls + '">Student ID (login username)</label>' +
               '<input type="text" id="stu-id" ' + (existing ? 'disabled' : '') + ' value="' + escAttr(existing ? existing.id : nextStudentId()) + '" class="' + inputCls + ' font-mono" /></div>' +
-            '<div><label class="' + labelCls + '">' + (existing ? 'New Password (leave empty to keep)' : 'Password') + '</label>' +
-              '<input type="text" id="stu-password" ' + (existing ? '' : 'required') + ' minlength="6" autocomplete="off" placeholder="min 6 characters" class="' + inputCls + ' font-mono" /></div>' +
+            '<div><label class="' + labelCls + '">' + (existing ? 'New Password (leave empty to keep)' : 'Password *') + '</label>' +
+              '<input type="text" id="stu-password" ' + (existing ? '' : 'required') + ' minlength="6" autocomplete="off" placeholder="min 6 characters (auto from NIC)" oninput="this.dataset.manualEdit = this.value.trim() ? \'1\' : \'0\'" class="' + inputCls + ' font-mono" /></div>' +
           '</div>' +
-          '<div><label class="' + labelCls + '">Full Name</label>' +
-            '<input type="text" id="stu-name" required value="' + escAttr(existing ? existing.name : '') + '" placeholder="e.g. Dilshan Silva" class="' + inputCls + '" /></div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
-            '<div><label class="' + labelCls + '">Email (optional)</label>' +
-              '<input type="email" id="stu-email" value="' + escAttr(existing ? existing.email : '') + '" placeholder="dilshan@gmail.com" class="' + inputCls + '" /></div>' +
+            '<div><label class="' + labelCls + '">Full Name *</label>' +
+              '<input type="text" id="stu-name" required value="' + escAttr(existing ? existing.name : '') + '" placeholder="e.g. Dilshan Silva" class="' + inputCls + '" /></div>' +
+            '<div><label class="' + labelCls + '">NIC Number</label>' +
+              '<input type="text" id="stu-nic" maxlength="20" value="' + escAttr(existing ? existing.nic || '' : '') + '" placeholder="e.g. 200712345678 or 981234567V" oninput="handleStudentNicInput(this, ' + (existing ? 'true' : 'false') + ')" class="' + inputCls + ' font-mono" />' +
+              (!existing ? '<p class="text-[11px] text-slate-500 mt-1">Last 6 characters auto-fill Password (editable).</p>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
             '<div><label class="' + labelCls + '">Phone Number</label>' +
               '<input type="text" id="stu-phone" value="' + escAttr(existing ? existing.phone || '' : '') + '" placeholder="+94 77 123 4567" class="' + inputCls + '" /></div>' +
+            '<div><label class="' + labelCls + '">Email (optional)</label>' +
+              '<input type="email" id="stu-email" value="' + escAttr(existing ? existing.email : '') + '" placeholder="dilshan@gmail.com" class="' + inputCls + '" /></div>' +
           '</div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
-            '<div><label class="' + labelCls + '">Institute / Class (for Rankings)</label>' +
-              '<input type="text" id="stu-institute" value="' + escAttr(existing ? existing.institute || '' : '') + '" placeholder="e.g. Sakya Colombo" class="' + inputCls + '" /></div>' +
+            '<div><label class="' + labelCls + '">Institute / Class</label>' +
+              '<select id="stu-institute" onchange="handleStudentInstituteSelect(this)" class="' + inputCls + ' bg-white">' + instOpts + '</select>' +
+              '<div id="stu-institute-new-wrap" class="hidden mt-2 flex gap-1.5">' +
+                '<input type="text" id="stu-institute-new-input" placeholder="New institute name (e.g. Sakya)" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#FFC907]" />' +
+                '<button type="button" onclick="confirmInlineNewInstitute()" class="px-3 py-2 rounded-xl bg-[#0A8F5B] text-white text-xs font-bold">Add</button>' +
+              '</div>' +
+            '</div>' +
             '<div><label class="' + labelCls + '">District (optional)</label>' +
               '<input type="text" id="stu-district" value="' + escAttr(existing ? existing.district || '' : '') + '" placeholder="e.g. Colombo" class="' + inputCls + '" /></div>' +
           '</div>' +
@@ -6633,9 +6863,8 @@
                 '<option value="Inactive"' + (existing && existing.status === 'Inactive' ? ' selected' : '') + '>Inactive</option>' +
               '</select></div>' +
           '</div>' +
-          (existing ? '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm space-y-1"><div class="text-xs font-bold uppercase text-slate-500 mb-1">Filled in by the student</div>' +
-            '<div><span class="text-slate-500">NIC:</span> <strong>' + escAttr(existing.nic || '\u2014') + '</strong></div>' +
-            '<div><span class="text-slate-500">WhatsApp:</span> <strong>' + escAttr(existing.whatsapp || '\u2014') + '</strong></div>' +
+          (existing ? '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm space-y-1"><div class="text-xs font-bold uppercase text-slate-500 mb-1">Student contact info</div>' +
+            '<div><span class="text-slate-500">WhatsApp:</span> <strong>' + escAttr(existing.whatsapp || existing.phone || '\u2014') + '</strong></div>' +
             '<div><span class="text-slate-500">Address:</span> <strong>' + escAttr(existing.address || '\u2014') + '</strong></div></div>' : '') +
           '<div class="pt-4 flex justify-end gap-2.5 border-t border-slate-100">' +
             '<button type="button" onclick="closeCustomModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
@@ -6666,7 +6895,9 @@
       ? window.classproWhatsApp.buildLoginUrl({
           id: id,
           name: name,
+          nic: uObj.nic || '',
           batch: uObj.batch || '',
+          institute: uObj.institute || '',
           phone: uObj.phone || '',
           whatsapp: uObj.whatsapp || '',
           password: password
@@ -6679,6 +6910,8 @@
         '<div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-4 font-mono text-sm space-y-1.5">' +
           '<div><span class="text-slate-500">Student ID:</span> <strong>' + escAttr(id) + '</strong></div>' +
           '<div><span class="text-slate-500">Password:</span> <strong>' + escAttr(password) + '</strong></div>' +
+          (uObj.nic ? '<div><span class="text-slate-500">NIC:</span> <strong>' + escAttr(uObj.nic) + '</strong></div>' : '') +
+          (uObj.institute ? '<div><span class="text-slate-500">Institute:</span> <strong>' + escAttr(uObj.institute) + '</strong></div>' : '') +
         '</div>' +
         '<div class="mt-5 flex flex-wrap justify-end gap-2.5">' +
           (waHref ? '<a href="' + escAttr(waHref) + '" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center gap-1.5 shadow-sm">WhatsApp</a>' : '') +
@@ -6692,9 +6925,19 @@
   window.saveStudentForm = async function (e, existingId) {
     e.preventDefault();
     var name = document.getElementById('stu-name').value.trim();
+    var nicRaw = document.getElementById('stu-nic') ? document.getElementById('stu-nic').value.trim().replace(/\s+/g, '') : '';
+    var nic = nicRaw.replace(/[vx]$/i, function (m) { return m.toUpperCase(); }).toUpperCase();
     var email = document.getElementById('stu-email').value.trim();
     var phone = document.getElementById('stu-phone').value.trim();
-    var institute = (document.getElementById('stu-institute') && document.getElementById('stu-institute').value.trim()) || '';
+    var instSel = document.getElementById('stu-institute');
+    var institute = instSel ? instSel.value.trim() : '';
+    if (institute === '__ADD_NEW__') {
+      var newInstInp = document.getElementById('stu-institute-new-input');
+      institute = newInstInp ? newInstInp.value.trim() : '';
+      if (institute && typeof window.addManagedInstituteName === 'function') {
+        await window.addManagedInstituteName(institute);
+      }
+    }
     var district = (document.getElementById('stu-district') && document.getElementById('stu-district').value.trim()) || '';
     var examYearId = document.getElementById('stu-examyear').value;
     var yr = (state.data.examYears || []).find(function (y) { return y.id === examYearId; });
@@ -6706,6 +6949,12 @@
       return x.id !== existingId && String(x.name || '').trim().toLowerCase() === name.toLowerCase() && String(x.phone || '').replace(/\s+/g, '') === normPhone;
     });
     if (dup) { showToast('A student with the same name and phone already exists (' + dup.id + '). No duplicate was created.', 'error'); return; }
+    if (nic) {
+      var dupNic = state.data.users.find(function (x) {
+        return x.id !== existingId && String(x.nic || '').trim().toUpperCase() === nic;
+      });
+      if (dupNic) { showToast('Another student already has NIC ' + nic + ' (' + dupNic.id + ').', 'error'); return; }
+    }
     var pw = document.getElementById('stu-password').value;
     var btn = document.getElementById('stu-save-btn');
 
@@ -6720,7 +6969,7 @@
         if (r.error) { showToast('Password not changed: ' + r.error.message, 'error'); btn.disabled = false; return; }
         resetOk = true;
       }
-      Object.assign(u, { name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status });
+      Object.assign(u, { name: name, nic: nic, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status });
       saveData();
       closeCustomModal();
       render();
@@ -6748,14 +6997,20 @@
     if (!state.data.examYearsMissing) stuPatch.exam_year_id = examYearId;
     if (institute) stuPatch.institute = institute;
     if (district) stuPatch.district = district;
+    if (nic) stuPatch.nic = nic;
     if (Object.keys(stuPatch).length) {
       var link = await sb.from('students').update(stuPatch).eq('id', sid);
-      if (link.error && /institute|district|column.*does not exist/i.test(link.error.message || '') && stuPatch.exam_year_id) {
-        link = await sb.from('students').update({ exam_year_id: examYearId }).eq('id', sid);
+      for (var pTry = 0; pTry < 3 && link.error && /institute|district|nic|column.*does not exist/i.test(link.error.message || ''); pTry++) {
+        var emsg = link.error.message || '';
+        if (/nic/i.test(emsg)) delete stuPatch.nic;
+        if (/institute/i.test(emsg)) delete stuPatch.institute;
+        if (/district/i.test(emsg)) delete stuPatch.district;
+        if (Object.keys(stuPatch).length === 0) { link = { error: null }; break; }
+        link = await sb.from('students').update(stuPatch).eq('id', sid);
       }
       if (link.error) showToast('Student created, but extra fields failed: ' + link.error.message, 'error');
     }
-    var stu = { id: sid, name: name, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status, role: 'student' };
+    var stu = { id: sid, name: name, nic: nic, email: email, phone: phone, batch: batch, examYearId: examYearId, institute: institute, district: district, status: status, role: 'student' };
     state.data.users.push(stu);
     snap.students.set(sid, studentKey(stu));
     if (window.classproWhatsApp && pw) {
@@ -7016,7 +7271,7 @@
     try { localStorage.setItem(FILTER_KEY, id); } catch (e) { /* ignore */ }
     render();
   };
-  window.viewYearStudents = function (id) { state.studentSearch = ''; state.studentFilter = 'All'; state.examYearFilter = id; try { localStorage.setItem(FILTER_KEY, id); } catch (e) {} navigate('students'); };
+  window.viewYearStudents = function (id) { state.studentSearch = ''; state.studentFilter = 'All'; state.studentInstituteFilter = 'All'; state.examYearFilter = id; try { localStorage.setItem(FILTER_KEY, id); } catch (e) {} navigate('students'); };
   window.viewYearResults = function (id) { state.resultPaperFilter = 'All'; state.examYearFilter = id; try { localStorage.setItem(FILTER_KEY, id); } catch (e) {} navigate('results'); };
 
   /* ---------- Exam Year selector bar ---------- */
@@ -7111,7 +7366,13 @@
     res: window.renderAdminResultsPage, ana: window.renderAdminAnalyticsPage
   };
   window.renderAdminDashboard = function () { var h = withScope(o.dash); return page(overview() + h); };
-  window.renderStudentManagement = function () { var h = withScope(o.stu); return page(h); };
+  window.renderStudentManagement = function () {
+    var warn = (state.data && state.data.examYearsMissing)
+      ? '<div class="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm font-semibold mb-4">Exam Year database setup is not done yet. Open Supabase \u2192 SQL Editor and run the file <span class="font-mono">exam-year-setup.sql</span>, then refresh this page.</div>'
+      : '';
+    var h = withScope(o.stu);
+    return warn + h;
+  };
   window.renderPapersPage = function () { var h = withScope(o.pap); return page(h); };
   window.renderAdminResultsPage = function () {
     if (state.viewingResultId) return withScope(o.res);
@@ -7378,9 +7639,12 @@
     var id = String(o.id || o.student_code || '').trim();
     var name = String(o.name || o.full_name || 'Student').trim();
     var batch = String(o.batch || '').trim();
+    var nic = String(o.nic || '').trim();
+    var institute = String(o.institute || '').trim();
     var pin = o.password || getRecentPin(id);
     var waDigits = formatSriLankaPhone(o.whatsapp || o.phone || '');
     var url = portalLoginUrl();
+    var isNicPin = !!(pin && nic && nic.length >= 6 && pin === nic.slice(-6));
 
     var lines;
     if (pin) {
@@ -7390,8 +7654,10 @@
         '',
         '🌐 Portal URL: ' + url,
         '🆔 Student ID / Username: ' + id,
-        '🔑 Password / PIN: ' + pin,
-        batch ? ('📚 Batch: ' + batch) : '',
+        '🔑 Password / PIN: ' + pin + (isNicPin ? ' (NIC අවසන් අංක 6)' : ''),
+        nic ? ('🪪 NIC: ' + nic) : '',
+        batch ? ('📚 Exam Year: ' + batch) : '',
+        institute ? ('🏫 Institute / Class: ' + institute) : '',
         '',
         'ඉහත තොරතුරු භාවිතා කර Portal වෙත පිවිසෙන්න.',
         '(Sign in at the portal link above using your Student ID & Password.)'
@@ -7403,13 +7669,17 @@
         '',
         '🌐 Portal URL: ' + url,
         '🆔 Student ID / Username: ' + id,
-        batch ? ('📚 Batch: ' + batch) : '',
+        nic ? ('🪪 NIC: ' + nic) : '',
+        batch ? ('📚 Exam Year: ' + batch) : '',
+        institute ? ('🏫 Institute / Class: ' + institute) : '',
         '',
-        'ඔබගේ Student ID සහ මුරපදය (Password) භාවිතා කර Portal වෙත පිවිසෙන්න.',
+        nic && nic.length >= 6
+          ? '🔑 මුරපදය (Password): ඔබගේ NIC අංකයේ අවසන් අංක 6 (හෝ ලබා දුන් PIN) භාවිතා කරන්න.'
+          : 'ඔබගේ Student ID සහ මුරපදය (Password) භාවිතා කර Portal වෙත පිවිසෙන්න.',
         '(Please sign in using your Student ID and password.)'
       ];
     }
-    var msg = lines.filter(function (x, i) { return x !== '' || (i > 0 && lines[i - 1] !== ''); }).join('\n');
+    var msg = lines.filter(function (x, i, arr) { return x !== '' || (i > 0 && arr[i - 1] !== ''); }).join('\n');
     return 'https://wa.me/' + waDigits + '?text=' + encodeURIComponent(msg);
   }
 
@@ -7488,6 +7758,243 @@
     buildResultAnchorHtml: buildResultAnchorHtml
   };
 
+  /* ---------------- MANAGED INSTITUTES / CLASSES ---------------- */
+  var DEFAULT_INSTITUTES = ['Sesenko', 'LLW', 'Sakya', 'Online'];
+  var editingInstituteName = null;
+
+  function activeDataStore() {
+    return (typeof state !== 'undefined' && (state.__real || state.data)) || {};
+  }
+
+  window.getManagedInstitutes = function () {
+    var store = activeDataStore();
+    var settingsObj = (store && store.settings) || {};
+    var configured = Array.isArray(settingsObj.institutes) ? settingsObj.institutes : null;
+    var baseList = configured ? configured.slice() : DEFAULT_INSTITUTES.slice();
+
+    var seen = new Set();
+    var result = [];
+    var pushUnique = function (raw) {
+      var clean = String(raw || '').trim();
+      if (!clean) return;
+      var lower = clean.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      result.push(clean);
+    };
+
+    baseList.forEach(pushUnique);
+
+    // Also include any distinct institute values already saved on students so existing data is never hidden
+    var users = Array.isArray(store.users) ? store.users : [];
+    users.forEach(function (u) {
+      if (u && u.role === 'student' && u.institute) pushUnique(u.institute);
+    });
+
+    return result;
+  };
+
+  async function saveManagedInstitutesList(nextList) {
+    var cleanList = [];
+    var seen = new Set();
+    (nextList || []).forEach(function (item) {
+      var s = String(item || '').trim();
+      if (!s) return;
+      var l = s.toLowerCase();
+      if (seen.has(l)) return;
+      seen.add(l);
+      cleanList.push(s);
+    });
+
+    var store = activeDataStore();
+    if (!store.settings) store.settings = {};
+    store.settings.institutes = cleanList;
+    if (state.data && state.data !== store) {
+      if (!state.data.settings) state.data.settings = {};
+      state.data.settings.institutes = cleanList.slice();
+    }
+    saveData();
+
+    var sbClient = window.__classproSb;
+    if (sbClient) {
+      var res = await sbClient.from('settings').upsert({ id: 1, data: store.settings });
+      if (res && res.error) {
+        showToast('Saved locally, but Supabase settings sync failed: ' + res.error.message, 'error');
+      }
+    }
+  }
+
+  window.addManagedInstituteName = async function (rawName) {
+    var name = String(rawName || '').trim();
+    if (!name) return false;
+    var list = window.getManagedInstitutes();
+    if (list.some(function (x) { return x.toLowerCase() === name.toLowerCase(); })) {
+      return true;
+    }
+    list.push(name);
+    await saveManagedInstitutesList(list);
+    return true;
+  };
+
+  function renderInstitutesModalBody() {
+    var host = document.getElementById('manage-institutes-body');
+    if (!host) return;
+    var list = window.getManagedInstitutes();
+    var store = activeDataStore();
+    var studs = (store.users || []).filter(function (u) { return u && u.role === 'student'; });
+
+    var rowsHtml = list.length
+      ? list.map(function (inst) {
+          var lower = inst.toLowerCase();
+          var count = studs.filter(function (s) { return String(s.institute || '').trim().toLowerCase() === lower; }).length;
+          var isEditing = editingInstituteName && editingInstituteName.toLowerCase() === lower;
+
+          if (isEditing) {
+            return '<div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#FFFDF2] border border-[#EDE0A6]">' +
+              '<input type="text" id="rename-inst-input" value="' + esc(inst) + '" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold outline-none focus:border-[#FFC907]" />' +
+              '<div class="flex items-center gap-1.5">' +
+                '<button type="button" data-inst="' + esc(inst) + '" onclick="window.__saveRenameInstitute(this.getAttribute(\'data-inst\'))" class="px-3 py-1.5 rounded-lg bg-[#0A8F5B] text-white text-xs font-bold">Save</button>' +
+                '<button type="button" onclick="window.__cancelRenameInstitute()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">Cancel</button>' +
+              '</div>' +
+            '</div>';
+          }
+
+          return '<div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">' +
+            '<div class="min-w-0">' +
+              '<div class="font-bold text-slate-900 text-sm truncate">' + esc(inst) + '</div>' +
+              '<div class="text-xs text-slate-500">' + count + ' ' + (count === 1 ? 'student' : 'students') + ' assigned</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-1.5 shrink-0">' +
+              '<button type="button" data-inst="' + esc(inst) + '" onclick="window.__startRenameInstitute(this.getAttribute(\'data-inst\'))" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#FFC907] text-xs font-bold text-slate-700">Rename</button>' +
+              '<button type="button" data-inst="' + esc(inst) + '" onclick="window.__removeInstitute(this.getAttribute(\'data-inst\'))" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-xs font-bold text-rose-600">Remove</button>' +
+            '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="py-6 text-center text-sm text-slate-400">No institutes added yet. Add your first class center above.</div>';
+
+    host.innerHTML =
+      '<div class="space-y-4">' +
+        '<form onsubmit="window.__addInstituteFromModal(event)" class="flex gap-2">' +
+          '<input type="text" id="new-institute-input" required placeholder="Enter Institute / Class name (e.g. Sesenko, LLW, Sakya)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]" />' +
+          '<button type="submit" class="px-4 py-2.5 rounded-xl bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] text-sm font-bold shadow-xs shrink-0">+ Add</button>' +
+        '</form>' +
+        '<div class="space-y-2 max-h-72 overflow-y-auto pr-1">' + rowsHtml + '</div>' +
+        '<p class="text-[11px] text-slate-500">Renaming an institute automatically updates all students currently assigned to it so class counts stay accurate.</p>' +
+        '<div class="pt-3 flex justify-end border-t border-slate-100">' +
+          '<button type="button" onclick="closeCustomModal()" class="px-5 py-2.5 rounded-xl bg-[#0B1F3F] text-white text-sm font-bold">Done</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  window.__addInstituteFromModal = async function (e) {
+    e.preventDefault();
+    var inp = document.getElementById('new-institute-input');
+    var name = inp ? inp.value.trim() : '';
+    if (!name) return;
+    var list = window.getManagedInstitutes();
+    if (list.some(function (x) { return x.toLowerCase() === name.toLowerCase(); })) {
+      showToast('"' + name + '" is already in your Managed Institutes list.', 'info');
+      return;
+    }
+    list.push(name);
+    await saveManagedInstitutesList(list);
+    renderInstitutesModalBody();
+    render();
+    showToast('Added institute "' + name + '".', 'success');
+  };
+
+  window.__startRenameInstitute = function (name) {
+    editingInstituteName = name;
+    renderInstitutesModalBody();
+    var inp = document.getElementById('rename-inst-input');
+    if (inp) inp.focus();
+  };
+
+  window.__cancelRenameInstitute = function () {
+    editingInstituteName = null;
+    renderInstitutesModalBody();
+  };
+
+  window.__saveRenameInstitute = async function (oldName) {
+    var inp = document.getElementById('rename-inst-input');
+    var newName = inp ? inp.value.trim() : '';
+    if (!newName) { showToast('Institute name cannot be empty.', 'error'); return; }
+    var list = window.getManagedInstitutes();
+    var oldLower = oldName.toLowerCase();
+    var newLower = newName.toLowerCase();
+
+    if (oldLower !== newLower && list.some(function (x) { return x.toLowerCase() === newLower; })) {
+      showToast('Another institute named "' + newName + '" already exists.', 'error');
+      return;
+    }
+
+    var nextList = list.map(function (x) { return x.toLowerCase() === oldLower ? newName : x; });
+    await saveManagedInstitutesList(nextList);
+
+    var store = activeDataStore();
+    var matchingIds = [];
+    (store.users || []).forEach(function (u) {
+      if (u && u.role === 'student' && String(u.institute || '').trim().toLowerCase() === oldLower) {
+        u.institute = newName;
+        matchingIds.push(u.id);
+      }
+    });
+    if (state.data && state.data !== store) {
+      (state.data.users || []).forEach(function (u) {
+        if (u && u.role === 'student' && String(u.institute || '').trim().toLowerCase() === oldLower) {
+          u.institute = newName;
+        }
+      });
+    }
+    if (state.studentInstituteFilter && state.studentInstituteFilter.toLowerCase() === oldLower) {
+      state.studentInstituteFilter = newName;
+    }
+
+    var sbClient = window.__classproSb;
+    if (sbClient && matchingIds.length) {
+      var upRes = await sbClient.from('students').update({ institute: newName }).in('id', matchingIds);
+      if (upRes && upRes.error) {
+        showToast('Could not update some student rows: ' + upRes.error.message, 'error');
+      } else if (typeof window.__classproRefreshAdminData === 'function') {
+        try { await window.__classproRefreshAdminData(); } catch (_) {}
+      }
+    }
+
+    editingInstituteName = null;
+    renderInstitutesModalBody();
+    render();
+    showToast('Renamed "' + oldName + '" to "' + newName + '".', 'success');
+  };
+
+  window.__removeInstitute = async function (name) {
+    var lower = name.toLowerCase();
+    var list = window.getManagedInstitutes().filter(function (x) { return x.toLowerCase() !== lower; });
+    await saveManagedInstitutesList(list);
+    if (state.studentInstituteFilter && state.studentInstituteFilter.toLowerCase() === lower) {
+      state.studentInstituteFilter = 'All';
+    }
+    renderInstitutesModalBody();
+    render();
+    showToast('Removed "' + name + '" from dropdown list.', 'info');
+  };
+
+  window.openManageInstitutesModal = function () {
+    editingInstituteName = null;
+    openCustomModal(
+      '<div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">' +
+        '<div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">' +
+          '<div>' +
+            '<h3 class="text-lg font-extrabold text-slate-900">Manage Institutes / Classes</h3>' +
+            '<p class="text-xs text-slate-500 mt-0.5">Standardize class center names to prevent typos across Enroll & CSV Import.</p>' +
+          '</div>' +
+          '<button type="button" onclick="closeCustomModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div id="manage-institutes-body"></div>' +
+      '</div>'
+    );
+    renderInstitutesModalBody();
+  };
+
   /* ---------------- BULK STUDENT IMPORT (CSV) MODAL ---------------- */
   var bulkState = {
     rows: [],
@@ -7498,7 +8005,9 @@
     progressDone: 0,
     progressTotal: 0,
     defaultExamYearId: '',
-    fileName: ''
+    defaultInstitute: '',
+    fileName: '',
+    lastCsvText: ''
   };
 
   function csvCell(v) {
@@ -7561,7 +8070,7 @@
     return rows;
   }
 
-  function analyzeCsvRows(csvText, defaultExamYearId) {
+  function analyzeCsvRows(csvText, defaultExamYearId, defaultInstitute) {
     var matrix = parseCsvText(csvText);
     if (!matrix.length) return [];
 
@@ -7575,36 +8084,49 @@
       return -1;
     };
 
-    var hasHeader = findCol(['full_name', 'name', 'student_name']) !== -1 || findCol(['phone', 'whatsapp', 'mobile']) !== -1;
+    var hasHeader = findCol(['full_name', 'name', 'student_name']) !== -1 ||
+      findCol(['nic', 'phone', 'exam_year', 'batch', 'student_id', 'student_code']) !== -1;
+
     var idxName = hasHeader ? findCol(['full_name', 'name', 'student_name']) : 0;
-    var idxPhone = hasHeader ? findCol(['phone', 'whatsapp', 'mobile', 'contact']) : 1;
-    var idxBatch = hasHeader ? findCol(['batch', 'exam_year', 'year', 'grade']) : 2;
-    var idxCode = hasHeader ? findCol(['student_code', 'student_id', 'code', 'id', 'index_no']) : 3;
+    var idxNic = hasHeader ? findCol(['nic', 'nic_number', 'national_id']) : 1;
+    var idxPhone = hasHeader ? findCol(['phone', 'whatsapp', 'mobile', 'contact']) : 2;
+    var idxBatch = hasHeader ? findCol(['exam_year', 'batch', 'year', 'grade']) : 3;
+    var idxInstitute = hasHeader ? findCol(['institute', 'class', 'center', 'school']) : 4;
+    var idxDistrict = hasHeader ? findCol(['district', 'city']) : 5;
+    var idxEmail = hasHeader ? findCol(['email', 'e_mail']) : 6;
+    var idxCode = hasHeader ? findCol(['student_id', 'student_code', 'code', 'id', 'index_no']) : 7;
+    var idxPassword = hasHeader ? findCol(['password', 'pin', 'pass']) : 8;
+    var idxStatus = hasHeader ? findCol(['status', 'account_status']) : 9;
     var dataRows = hasHeader ? matrix.slice(1) : matrix;
 
     var existingIds = new Set();
     var existingNamePhones = new Set();
+    var existingNics = new Set();
     var seqMax = 0;
     var yearPrefix = 'STU-' + new Date().getFullYear() + '-';
 
-    var users = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.users)) ? state.data.users : [];
+    var store = activeDataStore();
+    var users = Array.isArray(store.users) ? store.users : [];
     users.forEach(function (u) {
       if (!u || u.role !== 'student') return;
       var sid = String(u.id || '').trim().toUpperCase();
       if (sid) existingIds.add(sid);
       var np = String(u.name || '').trim().toLowerCase() + '|' + String(u.phone || '').replace(/\s+/g, '');
       if (u.name && u.phone) existingNamePhones.add(np);
+      var unic = String(u.nic || '').trim().replace(/\s+/g, '').toUpperCase();
+      if (unic) existingNics.add(unic);
       if (sid.indexOf(yearPrefix) === 0) {
         var tail = parseInt(sid.slice(yearPrefix.length), 10);
         if (!isNaN(tail) && tail > seqMax) seqMax = tail;
       }
     });
 
-    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
+    var examYears = Array.isArray(store.examYears) ? store.examYears : [];
     var defYr = examYears.find(function (y) { return y.id === defaultExamYearId; }) || examYears[0] || null;
 
     var seenCsvIds = new Set();
     var seenCsvNamePhone = new Set();
+    var seenCsvNics = new Set();
 
     var nextAutoCode = function () {
       var candidate = '';
@@ -7635,12 +8157,30 @@
 
     return dataRows.map(function (cols, idx) {
       var fullName = idxName >= 0 ? String(cols[idxName] || '').trim() : '';
+      var nic = idxNic >= 0 ? String(cols[idxNic] || '').trim().replace(/\s+/g, '').replace(/[vx]$/i, function (m) { return m.toUpperCase(); }).toUpperCase() : '';
       var phone = idxPhone >= 0 ? String(cols[idxPhone] || '').trim() : '';
       var batchRaw = idxBatch >= 0 ? String(cols[idxBatch] || '').trim() : '';
+      var institute = (idxInstitute >= 0 ? String(cols[idxInstitute] || '').trim() : '') || String(defaultInstitute || '').trim();
+      var district = idxDistrict >= 0 ? String(cols[idxDistrict] || '').trim() : '';
+      var email = idxEmail >= 0 ? String(cols[idxEmail] || '').trim().toLowerCase() : '';
       var rawCode = idxCode >= 0 ? String(cols[idxCode] || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+      var rawPassword = idxPassword >= 0 ? String(cols[idxPassword] || '').trim() : '';
+      var statusRaw = idxStatus >= 0 ? String(cols[idxStatus] || '').trim().toLowerCase() : '';
+      var accountStatus = statusRaw === 'inactive' ? 'Inactive' : 'Active';
+
       var isAutoCode = !rawCode;
       var studentCode = isAutoCode ? nextAutoCode() : rawCode;
       var resolved = resolveBatchAndYear(batchRaw);
+
+      var pwMode = 'Auto 6-digit PIN';
+      var pwPreview = '(random PIN)';
+      if (rawPassword) {
+        pwMode = 'Custom CSV';
+        pwPreview = rawPassword;
+      } else if (nic.length >= 6) {
+        pwMode = 'Auto (NIC last 6)';
+        pwPreview = nic.slice(-6);
+      }
 
       var status = 'valid';
       var issue = '';
@@ -7648,12 +8188,18 @@
       if (!fullName) {
         status = 'invalid';
         issue = 'Missing full_name';
+      } else if (rawPassword && rawPassword.length < 6) {
+        status = 'invalid';
+        issue = 'Password < 6 chars';
       } else if (!/^[A-Z0-9_-]{3,32}$/.test(studentCode)) {
         status = 'invalid';
-        issue = 'Invalid student_code';
+        issue = 'Invalid student_id';
       } else if (existingIds.has(studentCode) || seenCsvIds.has(studentCode)) {
         status = 'duplicate';
         issue = existingIds.has(studentCode) ? 'Student ID already exists' : 'Duplicate Student ID in CSV';
+      } else if (nic && (existingNics.has(nic) || seenCsvNics.has(nic))) {
+        status = 'duplicate';
+        issue = existingNics.has(nic) ? 'NIC already exists' : 'Duplicate NIC in CSV';
       } else {
         var normP = phone.replace(/\s+/g, '');
         var np = fullName.toLowerCase() + '|' + normP;
@@ -7662,6 +8208,7 @@
           issue = existingNamePhones.has(np) ? 'Duplicate name & phone in registry' : 'Duplicate row in CSV';
         } else {
           seenCsvIds.add(studentCode);
+          if (nic) seenCsvNics.add(nic);
           if (normP) seenCsvNamePhone.add(np);
         }
       }
@@ -7669,11 +8216,19 @@
       return {
         rowNum: idx + 1,
         full_name: fullName,
+        nic: nic,
         phone: phone,
         waDigits: formatSriLankaPhone(phone),
         batch: resolved.batch,
         exam_year_id: resolved.examYearId,
+        institute: institute,
+        district: district,
+        email: email,
         student_code: studentCode,
+        password: rawPassword,
+        pwMode: pwMode,
+        pwPreview: pwPreview,
+        account_status: accountStatus,
         isAutoCode: isAutoCode,
         status: status,
         issue: issue
@@ -7685,7 +8240,9 @@
     var host = document.getElementById('bulk-import-modal-body');
     if (!host) return;
 
-    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
+    var store = activeDataStore();
+    var examYears = Array.isArray(store.examYears) ? store.examYears : [];
+    var institutes = typeof window.getManagedInstitutes === 'function' ? window.getManagedInstitutes() : [];
     var rows = bulkState.rows || [];
     var validRows = rows.filter(function (r) { return r.status === 'valid'; });
     var dupRows = rows.filter(function (r) { return r.status === 'duplicate'; });
@@ -7697,6 +8254,11 @@
           return '<option value="' + esc(y.id) + '" ' + (bulkState.defaultExamYearId === y.id ? 'selected' : '') + '>' + esc(y.label || (y.year + ' A/L')) + '</option>';
         }).join('')
       : '<option value="">2026 A/L (Default)</option>';
+
+    var instOpts = '<option value="">None (use CSV column)</option>' +
+      institutes.map(function (inst) {
+        return '<option value="' + esc(inst) + '"' + (bulkState.defaultInstitute === inst ? ' selected' : '') + '>' + esc(inst) + '</option>';
+      }).join('');
 
     var previewHtml = '';
     if (rows.length > 0) {
@@ -7712,7 +8274,7 @@
           '<div class="max-h-60 overflow-y-auto">' +
             '<table class="w-full text-left border-collapse text-xs">' +
               '<thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">' +
-                '<tr><th class="py-2.5 px-3">#</th><th class="py-2.5 px-3">Student ID</th><th class="py-2.5 px-3">Full Name</th><th class="py-2.5 px-3">Phone</th><th class="py-2.5 px-3">Batch</th><th class="py-2.5 px-3">Check</th></tr>' +
+                '<tr><th class="py-2.5 px-3">#</th><th class="py-2.5 px-3">Student ID</th><th class="py-2.5 px-3">Full Name</th><th class="py-2.5 px-3">NIC & Password</th><th class="py-2.5 px-3">Phone</th><th class="py-2.5 px-3">Exam Year & Institute</th><th class="py-2.5 px-3">Check</th></tr>' +
               '</thead>' +
               '<tbody class="divide-y divide-slate-100">' +
                 shown.map(function (r) {
@@ -7724,9 +8286,10 @@
                   return '<tr class="' + (r.status === 'valid' ? '' : 'bg-slate-50/70 opacity-80') + '">' +
                     '<td class="py-2 px-3 text-slate-400 font-mono">' + r.rowNum + '</td>' +
                     '<td class="py-2 px-3 font-mono font-bold text-slate-800">' + esc(r.student_code) + (r.isAutoCode ? ' <span class="text-[10px] font-sans px-1.5 py-0.5 rounded bg-[#FFF9DB] text-[#0B1F3F]">auto</span>' : '') + '</td>' +
-                    '<td class="py-2 px-3 font-semibold text-slate-900">' + esc(r.full_name || '—') + '</td>' +
+                    '<td class="py-2 px-3 font-semibold text-slate-900">' + esc(r.full_name || '—') + (r.email ? '<div class="text-[10px] text-slate-400 font-mono">' + esc(r.email) + '</div>' : '') + '</td>' +
+                    '<td class="py-2 px-3 font-mono text-slate-700">' + (r.nic ? esc(r.nic) : '<span class="text-slate-400">No NIC</span>') + '<div class="text-[10px] text-emerald-700 font-sans font-semibold">' + esc(r.pwMode) + (r.pwPreview && r.pwPreview !== '(random PIN)' ? ': <span class="font-mono">' + esc(r.pwPreview) + '</span>' : '') + '</div></td>' +
                     '<td class="py-2 px-3 text-slate-600">' + esc(r.phone || '—') + (r.waDigits ? '<div class="text-[10px] text-emerald-700 font-mono">+' + esc(r.waDigits) + '</div>' : '') + '</td>' +
-                    '<td class="py-2 px-3 text-slate-700">' + esc(r.batch) + '</td>' +
+                    '<td class="py-2 px-3 text-slate-700">' + esc(r.batch) + (r.institute ? '<div class="text-[10px] font-bold text-[#0A8F5B]">' + esc(r.institute) + (r.district ? ' · ' + esc(r.district) : '') + '</div>' : '') + '</td>' +
                     '<td class="py-2 px-3">' + badge + (r.issue && r.status !== 'valid' ? '<div class="text-[10px] text-slate-500 mt-0.5">' + esc(r.issue) + '</div>' : '') + '</td>' +
                   '</tr>';
                 }).join('') +
@@ -7781,22 +8344,29 @@
         '<div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
           '<div class="text-xs text-slate-600 space-y-1">' +
             '<div class="font-extrabold text-slate-900 text-sm">Step 1: Prepare your CSV file</div>' +
-            '<div>Columns: <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono">full_name,phone,batch,student_code</code>. Leave <code class="font-mono">student_code</code> blank to auto-generate <code class="font-mono">STU-' + new Date().getFullYear() + '-001</code>…</div>' +
+            '<div>Columns: <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[11px]">full_name,nic,phone,exam_year,institute,district,email,student_id,password,status</code></div>' +
+            '<div>Leave <code class="font-mono">password</code> blank to auto-use the <strong>last 6 chars of NIC</strong> (or a 6-digit PIN if NIC is missing). Leave <code class="font-mono">student_id</code> blank to auto-generate <code class="font-mono">STU-' + new Date().getFullYear() + '-001</code>…</div>' +
           '</div>' +
           '<button type="button" onclick="window.__downloadSampleStudentCsv()" class="shrink-0 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FFF9DB] border border-slate-200 text-xs font-bold text-[#0B1F3F] inline-flex items-center gap-1.5 shadow-xs">' +
             '<i data-lucide="file-down" class="w-4 h-4 text-[#0A8F5B]"></i> Download Sample CSV' +
           '</button>' +
         '</div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
           '<div>' +
             '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Upload CSV File *</label>' +
             '<input type="file" id="bulk-csv-input" accept=".csv,text/csv" onchange="window.__handleBulkCsvFile(this)" ' + (bulkState.importing ? 'disabled' : '') + ' class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#FFC907]" />' +
             (bulkState.fileName ? '<div class="text-[11px] text-slate-500 mt-1">Loaded: <strong>' + esc(bulkState.fileName) + '</strong></div>' : '') +
           '</div>' +
           '<div>' +
-            '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Batch (when CSV batch is blank)</label>' +
+            '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Exam Year</label>' +
             '<select id="bulk-default-year" onchange="window.__setBulkDefaultYear(this.value)" ' + (bulkState.importing ? 'disabled' : '') + ' class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white outline-none focus:border-[#FFC907]">' +
               yearOpts +
+            '</select>' +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-bold uppercase text-slate-600 mb-1">Default Institute</label>' +
+            '<select id="bulk-default-institute" onchange="window.__setBulkDefaultInstitute(this.value)" ' + (bulkState.importing ? 'disabled' : '') + ' class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white outline-none focus:border-[#FFC907]">' +
+              instOpts +
             '</select>' +
           '</div>' +
         '</div>' +
@@ -7819,19 +8389,31 @@
   window.__downloadSampleStudentCsv = function () {
     var yr = new Date().getFullYear();
     triggerCsvDownload('student-import-sample.csv', [
-      ['full_name', 'phone', 'batch', 'student_code'],
-      ['Dilshan Silva', '0771234567', (yr + 1) + ' A/L', ''],
-      ['Nethmi Perera', '+94 71 987 6543', (yr + 2) + ' A/L', 'STU-' + yr + '-010'],
-      ['Kavindu Jayawardena', '0754455667', (yr + 1) + ' A/L', '']
+      ['full_name', 'nic', 'phone', 'exam_year', 'institute', 'district', 'email', 'student_id', 'password', 'status'],
+      ['Dilshan Silva', '200712345678', '0771234567', (yr + 2) + ' A/L', 'Sesenko', 'Colombo', 'dilshan@example.com', '', '', 'Active'],
+      ['Nethmi Perera', '981234567V', '+94 71 987 6543', (yr + 2) + ' A/L', 'LLW', 'Gampaha', '', 'STU-' + yr + '-010', '', 'Active'],
+      ['Kavindu Jayawardena', '', '0754455667', (yr + 3) + ' A/L', 'Sakya', 'Kalutara', '', '', '', 'Active']
     ]);
     showToast('Sample CSV downloaded.', 'success');
   };
 
   window.__downloadBulkCredentialsCsv = function () {
     if (!bulkState.createdCredentials.length) return;
-    var rows = [['full_name', 'student_code', 'username_or_email', 'password', 'batch', 'phone']];
+    var rows = [['full_name', 'student_code', 'username_or_email', 'password', 'nic', 'exam_year', 'institute', 'district', 'phone', 'email', 'status']];
     bulkState.createdCredentials.forEach(function (c) {
-      rows.push([c.full_name, c.student_code, c.username_or_email, c.password, c.batch, c.phone]);
+      rows.push([
+        c.full_name,
+        c.student_code,
+        c.username_or_email,
+        c.password,
+        c.nic || '',
+        c.batch || '',
+        c.institute || '',
+        c.district || '',
+        c.phone || '',
+        c.email || '',
+        c.status || 'Active'
+      ]);
     });
     triggerCsvDownload('student-login-credentials-' + new Date().toISOString().slice(0, 10) + '.csv', rows);
     showToast('Login credentials CSV downloaded.', 'success');
@@ -7851,7 +8433,7 @@
       bulkState.skipped = [];
       bulkState.failed = [];
       bulkState.lastCsvText = String(reader.result || '');
-      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId);
+      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId, bulkState.defaultInstitute);
       renderBulkModalContent();
     };
     reader.onerror = function () {
@@ -7863,7 +8445,15 @@
   window.__setBulkDefaultYear = function (val) {
     bulkState.defaultExamYearId = val;
     if (bulkState.lastCsvText) {
-      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId);
+      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId, bulkState.defaultInstitute);
+      renderBulkModalContent();
+    }
+  };
+
+  window.__setBulkDefaultInstitute = function (val) {
+    bulkState.defaultInstitute = val;
+    if (bulkState.lastCsvText) {
+      bulkState.rows = analyzeCsvRows(bulkState.lastCsvText, bulkState.defaultExamYearId, bulkState.defaultInstitute);
       renderBulkModalContent();
     }
   };
@@ -7900,7 +8490,8 @@
       var token = sessRes && sessRes.data && sessRes.data.session && sessRes.data.session.access_token;
       if (!token) throw new Error('Your admin session expired. Please sign in again.');
 
-      var examYears = (state.data && state.data.examYears) || [];
+      var store = activeDataStore();
+      var examYears = Array.isArray(store.examYears) ? store.examYears : [];
       var defYr = examYears.find(function (y) { return y.id === bulkState.defaultExamYearId; }) || null;
       var chunkSize = 40;
 
@@ -7908,10 +8499,18 @@
         var chunk = validRows.slice(i, i + chunkSize).map(function (r) {
           return {
             full_name: r.full_name,
+            nic: r.nic,
             phone: r.phone,
+            exam_year: r.batch,
             batch: r.batch,
             exam_year_id: r.exam_year_id || null,
-            student_code: r.student_code
+            institute: r.institute,
+            district: r.district,
+            email: r.email,
+            student_id: r.student_code,
+            student_code: r.student_code,
+            password: r.password,
+            status: r.account_status
           };
         });
 
@@ -7924,7 +8523,8 @@
           body: JSON.stringify({
             students: chunk,
             default_exam_year_id: bulkState.defaultExamYearId || null,
-            default_batch: defYr ? (defYr.year + ' A/L') : ''
+            default_batch: defYr ? (defYr.year + ' A/L') : '',
+            default_institute: bulkState.defaultInstitute || ''
           })
         });
 
@@ -7943,14 +8543,15 @@
           var stu = {
             id: c.student_code,
             name: c.full_name,
-            email: '',
+            nic: c.nic || '',
+            email: c.email || '',
             phone: c.phone || '',
             whatsapp: c.phone || '',
             batch: c.batch,
             examYearId: c.exam_year_id || null,
-            institute: '',
-            district: '',
-            status: 'Active',
+            institute: c.institute || '',
+            district: c.district || '',
+            status: c.status || 'Active',
             role: 'student'
           };
           if (!state.data.users.some(function (u) { return u.id === stu.id; })) {
@@ -7964,11 +8565,28 @@
         renderBulkModalContent();
       }
 
-      if (bulkState.createdCredentials.length && typeof window.__classproRefreshAdminData === 'function') {
-        try {
-          await window.__classproRefreshAdminData();
-        } catch (refreshErr) {
-          console.warn('Could not refresh full admin registry after bulk import:', refreshErr);
+      if (bulkState.createdCredentials.length) {
+        // Auto-register any newly imported institute names in Managed Institutes
+        var newInsts = bulkState.createdCredentials.map(function (c) { return c.institute; }).filter(Boolean);
+        if (newInsts.length && typeof window.getManagedInstitutes === 'function') {
+          var currentList = window.getManagedInstitutes();
+          var changed = false;
+          newInsts.forEach(function (ni) {
+            if (!currentList.some(function (x) { return x.toLowerCase() === String(ni).toLowerCase(); })) {
+              currentList.push(String(ni).trim());
+              changed = true;
+            }
+          });
+          if (changed) {
+            await saveManagedInstitutesList(currentList).catch(function () {});
+          }
+        }
+        if (typeof window.__classproRefreshAdminData === 'function') {
+          try {
+            await window.__classproRefreshAdminData();
+          } catch (refreshErr) {
+            console.warn('Could not refresh full admin registry after bulk import:', refreshErr);
+          }
         }
       }
 
@@ -7996,9 +8614,13 @@
   };
 
   window.openBulkStudentImportModal = function () {
-    var examYears = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : [];
-    var activeFilter = (typeof state !== 'undefined' && state.examYearFilter && state.examYearFilter !== 'All') ? state.examYearFilter : '';
+    var store = activeDataStore();
+    var examYears = Array.isArray(store.examYears) ? store.examYears : [];
+    var activeFilter = (typeof state !== 'undefined' && state.examYearFilter && state.examYearFilter !== 'All' && state.examYearFilter !== 'none') ? state.examYearFilter : '';
     var defaultYear = activeFilter || (examYears[0] ? examYears[0].id : '');
+    var activeInst = (typeof state !== 'undefined' && state.studentInstituteFilter && state.studentInstituteFilter !== 'All' && state.studentInstituteFilter !== '__UNASSIGNED__')
+      ? state.studentInstituteFilter
+      : '';
 
     bulkState = {
       rows: [],
@@ -8009,16 +8631,17 @@
       progressDone: 0,
       progressTotal: 0,
       defaultExamYearId: defaultYear,
+      defaultInstitute: activeInst,
       fileName: '',
       lastCsvText: ''
     };
 
     openCustomModal(
-      '<div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">' +
+      '<div class="bg-white rounded-2xl max-w-4xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">' +
         '<div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">' +
           '<div>' +
             '<h3 class="text-lg font-extrabold text-slate-900">Bulk Student Import (CSV)</h3>' +
-            '<p class="text-xs text-slate-500 mt-0.5">Create up to 500 student accounts with auto-generated 6-digit PINs in one step.</p>' +
+            '<p class="text-xs text-slate-500 mt-0.5">Import up to 500 students with NIC-based auto passwords (last 6 chars) or 6-digit PINs.</p>' +
           '</div>' +
           '<button type="button" onclick="closeCustomModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +

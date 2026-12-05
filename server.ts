@@ -347,6 +347,7 @@ async function startServer(): Promise<void> {
           students?: unknown;
           default_exam_year_id?: unknown;
           default_batch?: unknown;
+          default_institute?: unknown;
         };
         if (!Array.isArray(body.students) || body.students.length === 0) {
           res.status(400).json({ error: 'Please provide a non-empty "students" array.' });
@@ -377,23 +378,42 @@ async function startServer(): Promise<void> {
           if (m && /^\d{4}$/.test(s)) return `${m[1]} A/L`;
           return s.slice(0, 60);
         };
+        const normNic = (raw: unknown): string =>
+          String(raw == null ? '' : raw).trim().replace(/\s+/g, '').toUpperCase().slice(0, 32);
+        const cleanStr = (raw: unknown, maxLen: number): string =>
+          String(raw == null ? '' : raw).trim().slice(0, maxLen);
+        const extractMissingCol = (message: string): string | null => {
+          const pg = message.match(/column\s+"([a-z0-9_]+)"\s+of\s+relation/i);
+          if (pg?.[1]) return pg[1];
+          const sc = message.match(/Could not find the '([a-z0-9_]+)' column/i);
+          if (sc?.[1]) return sc[1];
+          return null;
+        };
+
         const defaultBatch = normBatch(body.default_batch) || (defaultYearRec ? `${defaultYearRec.year} A/L` : '2026 A/L');
+        const defaultInstitute = cleanStr(body.default_institute, 120);
 
         const existingIds = new Set<string>();
         const existingNamePhones = new Set<string>();
+        const existingNics = new Set<string>();
         let seqMax = 0;
         const yearPrefix = `STU-${new Date().getFullYear()}-`;
 
-        const { data: existingRows, error: existingErr } = await supabaseAdmin.from('students').select('id, name, phone');
-        if (existingErr) {
-          res.status(500).json({ error: `Could not read existing students: ${existingErr.message}` });
+        let existingRes = await supabaseAdmin.from('students').select('id, name, phone, nic');
+        if (existingRes.error && /nic|column.*does not exist/i.test(existingRes.error.message || '')) {
+          existingRes = (await supabaseAdmin.from('students').select('id, name, phone')) as typeof existingRes;
+        }
+        if (existingRes.error) {
+          res.status(500).json({ error: `Could not read existing students: ${existingRes.error.message}` });
           return;
         }
-        for (const row of existingRows || []) {
+        for (const row of existingRes.data || []) {
           const sid = String(row.id || '').toUpperCase();
           if (sid) existingIds.add(sid);
           const np = String(row.name || '').trim().toLowerCase() + '|' + String(row.phone || '').replace(/\s+/g, '');
           if (row.name && row.phone) existingNamePhones.add(np);
+          const enic = normNic((row as { nic?: unknown }).nic);
+          if (enic) existingNics.add(enic);
           if (sid.startsWith(yearPrefix)) {
             const tail = Number.parseInt(sid.slice(yearPrefix.length), 10);
             if (Number.isFinite(tail) && tail > seqMax) seqMax = tail;
@@ -432,32 +452,55 @@ async function startServer(): Promise<void> {
 
         const prepared: Array<{
           full_name: string;
+          nic: string;
           phone: string;
+          contact_email: string;
           batch: string;
           exam_year_id: string | null;
           student_code: string;
           auth_email: string;
           password: string;
+          institute: string;
+          district: string;
+          status: 'Active' | 'Inactive';
         }> = [];
         const skipped: Array<{ student_code: string; full_name: string; reason: string }> = [];
         const failed: Array<{ student_code: string; full_name: string; reason: string }> = [];
 
         for (const rawItem of body.students as Array<Record<string, unknown>>) {
-          const fullName = String(rawItem?.full_name ?? '').trim().slice(0, 120);
-          const phone = String(rawItem?.phone ?? '').trim().slice(0, 30);
-          const rawCode = String(rawItem?.student_code ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          const fullName = cleanStr(rawItem?.full_name, 120);
+          const nic = normNic(rawItem?.nic);
+          const phone = cleanStr(rawItem?.phone, 30);
+          const contactEmail = cleanStr(rawItem?.email, 160).toLowerCase();
+          const rawCode = String(rawItem?.student_code ?? rawItem?.student_id ?? '')
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9_-]/g, '');
+          const institute = cleanStr(rawItem?.institute, 120) || defaultInstitute;
+          const district = cleanStr(rawItem?.district, 80);
+          const rawPassword = cleanStr(rawItem?.password, 64);
+          const status: 'Active' | 'Inactive' =
+            String(rawItem?.status ?? '').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
 
           if (!fullName) {
             failed.push({ student_code: rawCode || '—', full_name: '(blank)', reason: 'Missing full_name.' });
             continue;
           }
+          if (rawPassword && rawPassword.length < 6) {
+            failed.push({ student_code: rawCode || '—', full_name: fullName, reason: 'Password must be at least 6 characters.' });
+            continue;
+          }
           const studentCode = rawCode || nextCode();
           if (!/^[A-Z0-9_-]{3,32}$/.test(studentCode)) {
-            failed.push({ student_code: studentCode, full_name: fullName, reason: 'Invalid student_code.' });
+            failed.push({ student_code: studentCode, full_name: fullName, reason: 'Invalid student_id.' });
             continue;
           }
           if (existingIds.has(studentCode)) {
             skipped.push({ student_code: studentCode, full_name: fullName, reason: 'Student ID already exists.' });
+            continue;
+          }
+          if (nic && existingNics.has(nic)) {
+            skipped.push({ student_code: studentCode, full_name: fullName, reason: `NIC ${nic} already exists.` });
             continue;
           }
           const normPhone = phone.replace(/\s+/g, '');
@@ -467,17 +510,32 @@ async function startServer(): Promise<void> {
             continue;
           }
           existingIds.add(studentCode);
+          if (nic) existingNics.add(nic);
           if (normPhone) existingNamePhones.add(npKey);
 
-          const resolved = resolveYear(typeof rawItem?.batch === 'string' ? rawItem.batch : '', rawItem?.exam_year_id);
+          const batchSource =
+            typeof rawItem?.exam_year === 'string' && rawItem.exam_year.trim()
+              ? rawItem.exam_year
+              : typeof rawItem?.batch === 'string'
+                ? rawItem.batch
+                : '';
+          const resolved = resolveYear(batchSource, rawItem?.exam_year_id);
+          const effectivePassword =
+            rawPassword || (nic.length >= 6 ? nic.slice(-6) : String(crypto.randomInt(100000, 1000000)));
+
           prepared.push({
             full_name: fullName,
+            nic,
             phone,
+            contact_email: contactEmail,
             batch: resolved.batch,
             exam_year_id: resolved.examYearId,
             student_code: studentCode,
             auth_email: `${studentCode.toLowerCase()}@students.classpro.app`,
-            password: String(crypto.randomInt(100000, 1000000)),
+            password: effectivePassword,
+            institute,
+            district,
+            status,
           });
         }
 
@@ -486,9 +544,13 @@ async function startServer(): Promise<void> {
           student_code: string;
           username_or_email: string;
           password: string;
+          nic: string;
           batch: string;
           exam_year_id: string | null;
+          institute: string;
+          district: string;
           phone: string;
+          email: string;
           status: string;
         }> = [];
         let cursor = 0;
@@ -502,7 +564,12 @@ async function startServer(): Promise<void> {
                 email: item.auth_email,
                 password: item.password,
                 email_confirm: true,
-                user_metadata: { student_code: item.student_code, full_name: item.full_name, batch: item.batch },
+                user_metadata: {
+                  student_code: item.student_code,
+                  full_name: item.full_name,
+                  batch: item.batch,
+                  institute: item.institute || undefined,
+                },
               });
               if (authRes.error || !authRes.data?.user?.id) {
                 const msg = authRes.error?.message || 'Auth user creation failed.';
@@ -519,16 +586,23 @@ async function startServer(): Promise<void> {
                 id: item.student_code,
                 auth_id: createdAuthId,
                 name: item.full_name,
+                email: item.contact_email || null,
                 phone: item.phone || null,
                 whatsapp: item.phone || null,
+                nic: item.nic || null,
                 batch: item.batch,
-                status: 'Active',
+                status: item.status,
               };
               if (item.exam_year_id) insertPayload.exam_year_id = item.exam_year_id;
+              if (item.institute) insertPayload.institute = item.institute;
+              if (item.district) insertPayload.district = item.district;
 
               let insRes = await supabaseAdmin.from('students').insert(insertPayload);
-              if (insRes.error && /whatsapp|column.*does not exist/i.test(insRes.error.message || '')) {
-                delete insertPayload.whatsapp;
+              const optionalCols = new Set(['nic', 'institute', 'district', 'whatsapp']);
+              for (let attempt = 0; attempt < 4 && insRes.error; attempt++) {
+                const missingCol = extractMissingCol(insRes.error.message || '');
+                if (!missingCol || !optionalCols.has(missingCol)) break;
+                delete insertPayload[missingCol];
                 insRes = await supabaseAdmin.from('students').insert(insertPayload);
               }
               if (insRes.error) {
@@ -545,10 +619,14 @@ async function startServer(): Promise<void> {
                 student_code: item.student_code,
                 username_or_email: item.auth_email,
                 password: item.password,
+                nic: item.nic,
                 batch: item.batch,
                 exam_year_id: item.exam_year_id,
+                institute: item.institute,
+                district: item.district,
                 phone: item.phone,
-                status: 'Active',
+                email: item.contact_email,
+                status: item.status,
               });
             } catch (err) {
               if (createdAuthId) await supabaseAdmin.auth.admin.deleteUser(createdAuthId).catch(() => {});
