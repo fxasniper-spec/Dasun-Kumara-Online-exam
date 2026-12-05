@@ -288,17 +288,32 @@
     S.message = '';
     render();
     try {
-      var cols = 'id,title,subject,grade,duration_min,question_count,marks_per_question,negative_marks,option_count,exam_code,pdf_path,pdf_size,external_pdf_url,starts_at,ends_at,is_published,review_mode';
+      var activeCols = ['id', 'title', 'subject', 'grade', 'duration_min', 'question_count', 'marks_per_question', 'negative_marks', 'option_count', 'exam_year_id', 'target_batches', 'exam_code', 'pdf_path', 'pdf_size', 'external_pdf_url', 'starts_at', 'ends_at', 'is_published', 'review_mode'];
       var r = await resilient(function () {
-        return sb().from('pdf_exams').select(cols).eq('is_published', true).order('created_at', { ascending: false });
+        return sb().from('pdf_exams').select(activeCols.join(',')).eq('is_published', true).order('created_at', { ascending: false });
       }, 2);
-      if (r.error && /external_pdf_url|column.*does not exist/i.test(r.error.message || '')) {
+      for (var retry = 0; retry < 2 && r.error && /target_batches|external_pdf_url|column.*does not exist|schema cache/i.test(r.error.message || ''); retry++) {
+        var msg = r.error.message || '';
+        if (/target_batches/i.test(msg)) activeCols = activeCols.filter(function (c) { return c !== 'target_batches'; });
+        if (/external_pdf_url/i.test(msg)) activeCols = activeCols.filter(function (c) { return c !== 'external_pdf_url'; });
         r = await resilient(function () {
-          return sb().from('pdf_exams').select('id,title,subject,grade,duration_min,question_count,marks_per_question,negative_marks,option_count,exam_code,pdf_path,pdf_size,starts_at,ends_at,is_published,review_mode').eq('is_published', true).order('created_at', { ascending: false });
+          return sb().from('pdf_exams').select(activeCols.join(',')).eq('is_published', true).order('created_at', { ascending: false });
         }, 2);
       }
       if (r.error) { S.message = r.error.message; S.exams = []; }
-      else S.exams = r.data || [];
+      else {
+        var raw = r.data || [];
+        var st = getState();
+        var user = st && st.currentUser;
+        var examYears = (st && st.data && st.data.examYears) || [];
+        if (user && typeof window.canStudentMatchExamTargets === 'function') {
+          S.exams = raw.filter(function (ex) {
+            return window.canStudentMatchExamTargets(user, ex.target_batches, examYears, ex.exam_year_id, true);
+          });
+        } else {
+          S.exams = raw;
+        }
+      }
     } catch (err) {
       S.message = (err && err.message) || String(err);
       S.exams = [];
@@ -310,7 +325,7 @@
 
   function listPage() {
     if (S.loading) {
-      return '<div class="space-y-5"><div><h1 class="text-2xl font-extrabold text-slate-900">PDF MCQ Exams</h1><p class="text-sm text-slate-500 mt-1">Published question papers assigned to your exam year.</p></div>' +
+      return '<div class="space-y-5"><div><h1 class="text-2xl font-extrabold text-slate-900">PDF MCQ Exams</h1><p class="text-sm text-slate-500 mt-1">Published question papers assigned to your exam year & institute.</p></div>' +
         '<div class="' + card + ' p-10 text-center text-slate-400">Loading…</div></div>';
     }
     var cards = S.exams.map(function (e) {
@@ -318,16 +333,21 @@
       var closed = e.ends_at && now > new Date(e.ends_at).getTime();
       var status = upcoming ? 'Not started' : closed ? 'Closed' : 'Available';
       var disabled = upcoming || closed;
+      var targets = Array.isArray(e.target_batches) && e.target_batches.length ? e.target_batches : [];
+      var badgesHtml = (targets.length && window.renderExamTargetBadgesHtml)
+        ? '<div class="flex flex-wrap gap-1.5">' + window.renderExamTargetBadgesHtml(targets) + '</div>'
+        : '';
       return '<article class="' + card + ' p-5 flex flex-col gap-4">' +
         '<div class="flex items-start justify-between gap-3"><div><h2 class="font-extrabold text-slate-900 text-lg">' + esc(e.title) + '</h2><p class="text-sm text-slate-500 mt-1">' + esc([e.subject, e.grade].filter(Boolean).join(' · ')) + '</p></div>' +
         '<span class="text-xs font-bold px-3 py-1 rounded-full ' + (disabled ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700') + '">' + status + '</span></div>' +
+        badgesHtml +
         '<div class="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center"><div><b class="block text-slate-900">' + e.duration_min + '</b><small class="text-slate-500">Minutes</small></div><div><b class="block text-slate-900">' + e.question_count + '</b><small class="text-slate-500">Questions</small></div><div><b class="block text-slate-900">' + (Number(e.question_count) * Number(e.marks_per_question)) + '</b><small class="text-slate-500">Total marks</small></div></div>' +
         (+e.negative_marks > 0 ? '<div class="text-xs font-semibold text-amber-700 bg-amber-50 rounded-xl px-3 py-2">Negative marking: −' + +e.negative_marks + ' mark(s) per wrong answer</div>' : '') +
         '<button type="button" ' + (disabled ? 'disabled' : '') + ' onclick="pdfxStudent.start(\'' + esc(e.id) + '\')" class="w-full rounded-xl px-4 py-3 text-sm font-bold ' + (disabled ? 'bg-slate-200 text-slate-500' : primary) + '">' + (disabled ? status : 'Start / Continue Exam') + '</button></article>';
     }).join('');
-    return '<div class="space-y-5"><div><h1 class="text-2xl font-extrabold text-slate-900">PDF MCQ Exams</h1><p class="text-sm text-slate-500 mt-1">Published question papers assigned to your exam year.</p></div>' +
+    return '<div class="space-y-5"><div><h1 class="text-2xl font-extrabold text-slate-900">PDF MCQ Exams</h1><p class="text-sm text-slate-500 mt-1">Published question papers assigned to your exam year & institute.</p></div>' +
       (S.message ? '<div class="rounded-xl border border-rose-200 bg-rose-50 text-rose-700 p-4 text-sm">' + esc(S.message) + '</div>' : '') +
-      (cards ? '<div class="grid gap-4 md:grid-cols-2">' + cards + '</div>' : '<div class="' + card + ' p-10 text-center text-slate-500">No published PDF exams are available right now.</div>') + '</div>';
+      (cards ? '<div class="grid gap-4 md:grid-cols-2">' + cards + '</div>' : '<div class="' + card + ' p-10 text-center text-slate-500">No published PDF exams are available for your batch / institute right now.</div>') + '</div>';
   }
 
   async function start(id) {

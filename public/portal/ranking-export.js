@@ -328,21 +328,27 @@
       }
     });
 
-    // Compute per-institute competition rank (1,2,2,4) keyed by student_id
+    // Compute per-institute competition rank (1,2,2,4) keyed by student_id + name
     var instRankByRowKey = {};
     Object.keys(byInst).forEach(function (inst) {
       var list = byInst[inst].slice().sort(function (a, b) {
+        if (Number(a.rank || 0) && Number(b.rank || 0) && Number(a.rank) !== Number(b.rank)) {
+          return Number(a.rank) - Number(b.rank);
+        }
         if (Number(b.percentage || 0) !== Number(a.percentage || 0)) return Number(b.percentage || 0) - Number(a.percentage || 0);
         if (Number(b.score || 0) !== Number(a.score || 0)) return Number(b.score || 0) - Number(a.score || 0);
         return (Number(a.time_taken_sec || 0) || 9999999) - (Number(b.time_taken_sec || 0) || 9999999);
       });
-      var prevRank = null;
+      var prevTieKey = null;
       var curInstRank = 0;
       list.forEach(function (item, idx) {
         var overallRk = Number(item.rank || 0);
-        if (overallRk !== prevRank) {
+        var tieKey = overallRk > 0
+          ? ('R:' + overallRk)
+          : ('S:' + Number(item.percentage || 0).toFixed(2) + '|' + Number(item.score || 0).toFixed(2));
+        if (tieKey !== prevTieKey) {
           curInstRank = idx + 1;
-          prevRank = overallRk;
+          prevTieKey = tieKey;
         }
         var k = (item.student_id || '') + '|' + (item.student_name || '');
         instRankByRowKey[k] = curInstRank;
@@ -947,9 +953,77 @@
     return 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg);
   }
 
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportRankingCsv(payload) {
+    var toast = typeof window.showToast === 'function' ? window.showToast : function () {};
+    var cfg = window.RANKING_TEMPLATE_CONFIG;
+    try {
+      var rows = Array.isArray(payload.rows) ? payload.rows : [];
+      if (!rows.length) {
+        toast('No ranking rows to export.', 'error');
+        return;
+      }
+      var showInst = payload.showInstitute !== false && cfg.showInstitute !== false;
+      var showMarks = payload.showMarks !== false;
+      var instMeta = buildInstituteMeta(rows, cfg);
+
+      var headers = ['Rank', 'Student Name', 'Student ID', 'Batch'];
+      if (showInst) headers.push('Institute', 'Inst. Rank');
+      if (showMarks) headers.push('Marks', 'Total Marks', 'Percentage (%)');
+      headers.push('Time');
+
+      var lines = [];
+      lines.push(headers.map(csvCell).join(','));
+      rows.forEach(function (r) {
+        var rowKey = (r.student_id || '') + '|' + (r.student_name || '');
+        var instRk = instMeta.instRankByRowKey && instMeta.instRankByRowKey[rowKey];
+        var cols = [
+          r.rank != null ? r.rank : '',
+          r.student_name || 'Student',
+          r.student_id || '',
+          r.batch || ''
+        ];
+        if (showInst) {
+          cols.push(r.institute || 'Unassigned', instRk ? ('#' + instRk) : '');
+        }
+        if (showMarks) {
+          cols.push(
+            r.score != null ? r.score : '',
+            r.total_marks != null ? r.total_marks : '',
+            r.percentage != null ? Number(r.percentage).toFixed(1).replace(/\.0$/, '') : ''
+          );
+        }
+        cols.push(fmtDuration(r.time_taken_sec));
+        lines.push(cols.map(csvCell).join(','));
+      });
+
+      var csvContent = '\ufeff' + lines.join('\r\n');
+      var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = safeSlug(payload.title || 'ranking') + '-ranking.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast('Downloaded Ranking CSV (' + rows.length + ' students).', 'success');
+    } catch (err) {
+      console.error('Ranking CSV error:', err);
+      toast('Could not generate CSV: ' + ((err && err.message) || err), 'error');
+    }
+  }
+
   window.rankingExport = {
     exportPdf: exportRankingPdf,
     exportPng: exportRankingPng,
+    exportCsv: exportRankingCsv,
     fmtDuration: fmtDuration,
     formatSriLankaPhone: formatSriLankaPhone,
     buildWhatsAppResultUrl: buildWhatsAppResultUrl,

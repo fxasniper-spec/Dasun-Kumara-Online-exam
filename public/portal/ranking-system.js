@@ -15,6 +15,7 @@
   'use strict';
 
   var PAGE_SIZE = 20;
+  var GROUP_SELECT_COLS = 'id,title,description,exam_year_id,attempt_rule,combine_mode,tie_breaker_time,is_published,published_at,top_limit,show_marks,show_institute,created_at';
 
   var R = {
     tab: 'groups', // 'groups' | 'single' | 'demo'
@@ -26,6 +27,18 @@
     setupMissing: false,
     errorMsg: '',
 
+    // Multi-group combined view (admin)
+    checkedGroupIds: [],
+    multiActive: false,
+    multiAttemptRule: 'best',
+    multiCombineMode: 'sum',
+    multiTieBreaker: true,
+    multiData: null,
+
+    // In-memory egress caches
+    boardCache: {},
+    studentDirCache: null, // { byId: Map, byAuthId: Map }
+
     // Single exam selector state
     pdfExams: [],
     singleKey: '', // 'MCQ:<id>' or 'PDF:<id>'
@@ -35,8 +48,8 @@
 
     // Shared filter & pagination state
     filters: {
-      institute: '',
-      batch: '',
+      institutes: [], // multi-select array
+      batches: [],    // multi-select array
       district: '',
       dateFrom: '',
       dateTo: '',
@@ -104,18 +117,116 @@
   }
 
   /* -------------------------------------------------------------------
-     CLIENT-SIDE RANKING ENGINE (Fallback + 30-Student Sample Preview)
+     CLIENT-SIDE RANKING ENGINE (Fallback, Multi-Group, Multi-Filter + Tie-Breaking)
      ------------------------------------------------------------------- */
+  function hasCohortFilter() {
+    var f = R.filters;
+    return !!((f.institutes && f.institutes.length) || (f.batches && f.batches.length) || f.district);
+  }
+
+  function clearBoardCache(prefix) {
+    if (!prefix) {
+      R.boardCache = {};
+      return;
+    }
+    Object.keys(R.boardCache).forEach(function (k) {
+      if (k.indexOf(prefix) === 0) delete R.boardCache[k];
+    });
+  }
+
+  function recomputeRanksInPlace(rows, tieBreakerTime) {
+    var list = (rows || []).map(function (r) {
+      return Object.assign({}, r, { original_rank: r.original_rank != null ? r.original_rank : r.rank });
+    });
+    if (!list.length) return list;
+
+    var hasNumericMarks = list.some(function (r) { return r.percentage != null || r.score != null; });
+    if (hasNumericMarks) {
+      list.sort(function (a, b) {
+        var pa = Math.round(Number(a.percentage || 0) * 100);
+        var pb = Math.round(Number(b.percentage || 0) * 100);
+        if (pb !== pa) return pb - pa;
+        var sa = Math.round(Number(a.score || 0) * 100);
+        var sb = Math.round(Number(b.score || 0) * 100);
+        if (sb !== sa) return sb - sa;
+        if (tieBreakerTime !== false) {
+          var ta = Number(a.time_taken_sec || 0) || 9999999;
+          var tb = Number(b.time_taken_sec || 0) || 9999999;
+          if (ta !== tb) return ta - tb;
+        }
+        return String(a.student_name || '').localeCompare(String(b.student_name || ''));
+      });
+      var prevKey = null;
+      var curRank = 0;
+      list.forEach(function (row, idx) {
+        var pctK = (Math.round(Number(row.percentage || 0) * 100) / 100).toFixed(2);
+        var scK = (Math.round(Number(row.score || 0) * 100) / 100).toFixed(2);
+        var tK = tieBreakerTime !== false ? (Number(row.time_taken_sec || 0) || 9999999) : 0;
+        var rkKey = pctK + '|' + scK + '|' + tK;
+        if (rkKey !== prevKey) {
+          curRank = idx + 1;
+          prevKey = rkKey;
+        }
+        row.rank = curRank;
+      });
+    } else {
+      // Marks hidden (e.g., student view with show_marks=false): preserve server rank ordering & competition tie groups
+      list.sort(function (a, b) {
+        var ra = Number(a.original_rank || a.rank || 999999);
+        var rb = Number(b.original_rank || b.rank || 999999);
+        if (ra !== rb) return ra - rb;
+        return String(a.student_name || '').localeCompare(String(b.student_name || ''));
+      });
+      var prevOrig = null;
+      var curOrigRank = 0;
+      list.forEach(function (row, idx) {
+        var origRk = Number(row.original_rank || row.rank || 0);
+        if (origRk <= 0 || origRk !== prevOrig) {
+          curOrigRank = idx + 1;
+          prevOrig = origRk;
+        }
+        row.rank = curOrigRank;
+      });
+    }
+    return list;
+  }
+
+  function filterAndRankRows(rows, tieBreakerTime) {
+    var f = R.filters;
+    var instList = Array.isArray(f.institutes) ? f.institutes : (f.institute ? [f.institute] : []);
+    var batchList = Array.isArray(f.batches) ? f.batches : (f.batch ? [f.batch] : []);
+    var instSet = instList.length ? new Set(instList.map(function (x) { return String(x).trim().toLowerCase(); })) : null;
+    var batchSet = batchList.length ? new Set(batchList.map(function (x) { return String(x).trim().toLowerCase(); })) : null;
+    var distLow = f.district ? String(f.district).trim().toLowerCase() : '';
+
+    var filtered = (rows || []).filter(function (r) {
+      if (instSet && !instSet.has(String(r.institute || '').trim().toLowerCase())) return false;
+      if (batchSet && !batchSet.has(String(r.batch || '').trim().toLowerCase())) return false;
+      if (distLow && String(r.district || '').trim().toLowerCase() !== distLow) return false;
+      return true;
+    });
+
+    if (!hasCohortFilter()) {
+      return filtered;
+    }
+    return recomputeRanksInPlace(filtered, tieBreakerTime);
+  }
+
   function computeClientRanking(attempts, opts) {
     var attemptRule = (opts && opts.attemptRule) || 'best';
     var combineMode = (opts && opts.combineMode) || 'best_sitting';
     var tieBreakerTime = opts && opts.tieBreakerTime !== false;
     var f = (opts && opts.filters) || {};
 
+    var instArr = Array.isArray(f.institutes) ? f.institutes : (f.institute ? [f.institute] : []);
+    var batchArr = Array.isArray(f.batches) ? f.batches : (f.batch ? [f.batch] : []);
+    var instSet = instArr.length ? new Set(instArr.map(function (x) { return String(x).trim().toLowerCase(); })) : null;
+    var batchSet = batchArr.length ? new Set(batchArr.map(function (x) { return String(x).trim().toLowerCase(); })) : null;
+
     var filtered = (attempts || []).filter(function (a) {
-      if (f.institute && String(a.institute || '').toLowerCase() !== f.institute.toLowerCase()) return false;
-      if (f.batch && String(a.batch || '').toLowerCase() !== f.batch.toLowerCase()) return false;
-      if (f.district && String(a.district || '').toLowerCase() !== f.district.toLowerCase()) return false;
+      if (instSet && !instSet.has(String(a.institute || '').trim().toLowerCase())) return false;
+      if (batchSet && !batchSet.has(String(a.batch || '').trim().toLowerCase())) return false;
+      if (f.district && String(a.district || '').trim().toLowerCase() !== String(f.district).trim().toLowerCase()) return false;
       if (f.dateFrom && a.submitted_at && new Date(a.submitted_at) < new Date(f.dateFrom)) return false;
       if (f.dateTo && a.submitted_at && new Date(a.submitted_at) > new Date(f.dateTo + 'T23:59:59')) return false;
       return true;
@@ -156,18 +267,20 @@
       if (!pickedList.length) return;
 
       var bestOne = pickAttempt(pickedList);
-      var finalScore = 0, finalMax = 0, finalPct = 0, totalTime = 0;
+      var finalScore = 0, finalMax = 0, finalPct = 0, totalTime = 0, lastSub = '';
 
       if (combineMode === 'best_sitting') {
         finalScore = Number(bestOne.score || 0);
         finalMax = Number(bestOne.total_marks || 100);
         finalPct = Number(bestOne.percentage || 0);
         totalTime = Number(bestOne.time_taken_sec || 0);
+        lastSub = bestOne.submitted_at || '';
       } else if (combineMode === 'sum') {
         pickedList.forEach(function (p) {
           finalScore += Number(p.score || 0);
           finalMax += Number(p.total_marks || 0);
           totalTime += Number(p.time_taken_sec || 0);
+          if (p.submitted_at && (!lastSub || p.submitted_at > lastSub)) lastSub = p.submitted_at;
         });
         var denom = Math.max(groupMaxMarks, finalMax, 1);
         finalMax = denom;
@@ -179,6 +292,7 @@
           finalMax += Number(p.total_marks || 0);
           sumPct += Number(p.percentage || 0);
           totalTime += Number(p.time_taken_sec || 0);
+          if (p.submitted_at && (!lastSub || p.submitted_at > lastSub)) lastSub = p.submitted_at;
         });
         finalMax = Math.max(groupMaxMarks, finalMax, 1);
         finalPct = sumPct / Math.max(totalExamCount, pickedList.length, 1);
@@ -189,6 +303,7 @@
           wSum += Number(p.percentage || 0) * w;
           if (!totalGroupWeight) wDen += w;
           totalTime += Number(p.time_taken_sec || 0);
+          if (p.submitted_at && (!lastSub || p.submitted_at > lastSub)) lastSub = p.submitted_at;
         });
         finalPct = wDen > 0 ? (wSum / wDen) : 0;
         finalScore = finalPct;
@@ -201,51 +316,33 @@
         institute: bucket.meta.institute || 'Unassigned',
         batch: bucket.meta.batch || '',
         district: bucket.meta.district || '',
+        whatsapp: bucket.meta.whatsapp || '',
+        phone: bucket.meta.phone || '',
         score: Math.round(finalScore * 100) / 100,
         total_marks: Math.round(finalMax * 100) / 100,
         percentage: Math.round(finalPct * 100) / 100,
         time_taken_sec: totalTime,
         exams_completed: pickedList.length,
-        last_submitted_at: pickedList[0].submitted_at || ''
+        last_submitted_at: lastSub || (pickedList[0] && pickedList[0].submitted_at) || ''
       });
     });
 
-    aggregated.sort(function (a, b) {
-      if (b.percentage !== a.percentage) return b.percentage - a.percentage;
-      if (b.score !== a.score) return b.score - a.score;
-      if (tieBreakerTime) {
-        var ta = a.time_taken_sec || 9999999;
-        var tb = b.time_taken_sec || 9999999;
-        if (ta !== tb) return ta - tb;
-      }
-      return String(a.student_name).localeCompare(String(b.student_name));
-    });
+    aggregated = recomputeRanksInPlace(aggregated, tieBreakerTime);
 
-    // Standard competition ranking (1, 2, 2, 4)
-    var prevKey = null, currentRank = 0;
-    aggregated.forEach(function (row, idx) {
-      var rkKey = row.percentage.toFixed(2) + '|' + row.score.toFixed(2) + '|' + (tieBreakerTime ? (row.time_taken_sec || 9999999) : 0);
-      if (rkKey !== prevKey) {
-        currentRank = idx + 1;
-        prevKey = rkKey;
-      }
-      row.rank = currentRank;
-    });
-
-    var instSet = new Set(), batchSet = new Set(), distSet = new Set();
+    var instSetAll = new Set(), batchSetAll = new Set(), distSetAll = new Set();
     (attempts || []).forEach(function (a) {
-      if (a.institute) instSet.add(a.institute);
-      if (a.batch) batchSet.add(a.batch);
-      if (a.district) distSet.add(a.district);
+      if (a.institute) instSetAll.add(a.institute);
+      if (a.batch) batchSetAll.add(a.batch);
+      if (a.district) distSetAll.add(a.district);
     });
 
     return {
       total_participants: aggregated.length,
       rows: aggregated,
       filters: {
-        institutes: Array.from(instSet).sort(),
-        batches: Array.from(batchSet).sort(),
-        districts: Array.from(distSet).sort()
+        institutes: Array.from(instSetAll).sort(),
+        batches: Array.from(batchSetAll).sort(),
+        districts: Array.from(distSetAll).sort()
       }
     };
   }
@@ -345,15 +442,62 @@
     } catch (_) {}
   }
 
-  async function loadGroups(keepSelection) {
+  async function ensureStudentDir(forceRefresh) {
+    if (!forceRefresh && R.studentDirCache) return R.studentDirCache;
+    var byId = new Map();
+    var byAuthId = new Map();
+    var st = getState();
+    var existingUsers = (st && st.data && st.data.users) || [];
+    if (existingUsers.length && !forceRefresh) {
+      existingUsers.forEach(function (u) {
+        var rec = {
+          id: u.id,
+          auth_id: u.authId || u.auth_id || null,
+          name: u.name || u.id,
+          batch: u.batch || '',
+          institute: u.institute || 'Unassigned',
+          district: u.district || '',
+          whatsapp: u.whatsapp || u.phone || '',
+          phone: u.phone || ''
+        };
+        if (rec.id) byId.set(String(rec.id), rec);
+        if (rec.auth_id) byAuthId.set(String(rec.auth_id), rec);
+      });
+    } else if (isAdmin()) {
+      var res = await resilient(function () {
+        return sb().from('students').select('id,auth_id,name,batch,institute,district,whatsapp,phone');
+      }, 2);
+      if (!res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (s) {
+          var rec = {
+            id: s.id,
+            auth_id: s.auth_id || null,
+            name: s.name || s.id,
+            batch: s.batch || '',
+            institute: s.institute || 'Unassigned',
+            district: s.district || '',
+            whatsapp: s.whatsapp || s.phone || '',
+            phone: s.phone || ''
+          };
+          if (rec.id) byId.set(String(rec.id), rec);
+          if (rec.auth_id) byAuthId.set(String(rec.auth_id), rec);
+        });
+      }
+    }
+    R.studentDirCache = { byId: byId, byAuthId: byAuthId };
+    return R.studentDirCache;
+  }
+
+  async function loadGroups(keepSelection, forceRefresh) {
     R.loadingGroups = true;
     R.errorMsg = '';
     R.setupMissing = false;
+    if (forceRefresh) clearBoardCache();
     renderHost();
     try {
       var q = sb()
         .from('ranking_groups')
-        .select('*, ranking_group_exams(id,exam_type,exam_id,session_label,weight,position)')
+        .select(GROUP_SELECT_COLS + ', ranking_group_exams(id,exam_type,exam_id,session_label,weight,position)')
         .order('created_at', { ascending: false });
       if (!isAdmin()) q = q.eq('is_published', true);
 
@@ -368,10 +512,17 @@
         return;
       }
       R.groups = res.data || [];
-      if (R.groups.length > 0) {
+      // Keep checkedGroupIds valid across reloads
+      var validSet = new Set(R.groups.map(function (g) { return g.id; }));
+      R.checkedGroupIds = (R.checkedGroupIds || []).filter(function (id) { return validSet.has(id); });
+      if (R.checkedGroupIds.length < 2) R.multiActive = false;
+
+      if (R.multiActive && isAdmin()) {
+        await loadMultiGroupLeaderboard(forceRefresh);
+      } else if (R.groups.length > 0) {
         var stillExists = keepSelection && R.groups.some(function (g) { return g.id === R.selectedGroupId; });
         if (!stillExists) R.selectedGroupId = R.groups[0].id;
-        await loadGroupLeaderboard(R.selectedGroupId);
+        await loadGroupLeaderboard(R.selectedGroupId, forceRefresh);
       } else {
         R.selectedGroupId = null;
         R.selectedGroupDetail = null;
@@ -385,18 +536,28 @@
     }
   }
 
-  async function loadGroupLeaderboard(groupId) {
+  async function loadGroupLeaderboard(groupId, forceRefresh) {
     if (!groupId) return;
-    R.loadingBoard = true;
+    R.multiActive = false;
     R.selectedGroupId = groupId;
+    var cacheKey = 'G:' + groupId + '|' + (R.filters.dateFrom || '') + '|' + (R.filters.dateTo || '');
+    if (!forceRefresh && R.boardCache[cacheKey]) {
+      R.selectedGroupDetail = R.boardCache[cacheKey];
+      R.page = 1;
+      R.loadingBoard = false;
+      renderHost();
+      return;
+    }
+
+    R.loadingBoard = true;
     renderHost();
     try {
       var res = await resilient(function () {
         return sb().rpc('get_ranking_group_leaderboard', {
           p_group_id: groupId,
-          p_institute: R.filters.institute || null,
-          p_batch: R.filters.batch || null,
-          p_district: R.filters.district || null,
+          p_institute: null,
+          p_batch: null,
+          p_district: null,
           p_date_from: R.filters.dateFrom ? new Date(R.filters.dateFrom).toISOString() : null,
           p_date_to: R.filters.dateTo ? new Date(R.filters.dateTo + 'T23:59:59').toISOString() : null
         });
@@ -407,6 +568,7 @@
         return;
       }
       R.selectedGroupDetail = res.data || null;
+      if (res.data) R.boardCache[cacheKey] = res.data;
       R.page = 1;
     } catch (err) {
       toast((err && err.message) || String(err), 'error');
@@ -416,7 +578,159 @@
     }
   }
 
-  async function loadSingleExamLeaderboard() {
+  async function loadMultiGroupLeaderboard(forceRefresh) {
+    if (!isAdmin()) return;
+    var selectedGroups = R.groups.filter(function (g) { return R.checkedGroupIds.indexOf(g.id) !== -1; });
+    if (selectedGroups.length < 2) {
+      toast('Select at least 2 ranking groups to combine.', 'info');
+      return;
+    }
+    R.multiActive = true;
+    var sortedIds = selectedGroups.map(function (g) { return g.id; }).sort().join(',');
+    var cacheKey = 'M:' + sortedIds + '|' + R.multiAttemptRule + '|' + R.multiCombineMode + '|' + (R.multiTieBreaker ? 1 : 0) + '|' + (R.filters.dateFrom || '') + '|' + (R.filters.dateTo || '');
+    if (!forceRefresh && R.boardCache[cacheKey]) {
+      R.multiData = R.boardCache[cacheKey];
+      R.page = 1;
+      R.loadingBoard = false;
+      renderHost();
+      return;
+    }
+
+    R.loadingBoard = true;
+    renderHost();
+    try {
+      // Gather unique (exam_type, exam_id) across selected groups
+      var examMap = new Map();
+      selectedGroups.forEach(function (g) {
+        (g.ranking_group_exams || []).forEach(function (ge) {
+          var k = ge.exam_type + ':' + ge.exam_id;
+          if (!examMap.has(k)) {
+            examMap.set(k, {
+              exam_type: ge.exam_type,
+              exam_id: String(ge.exam_id),
+              weight: Number(ge.weight || 100)
+            });
+          }
+        });
+      });
+
+      var items = Array.from(examMap.values());
+      var mcqIds = items.filter(function (x) { return x.exam_type === 'MCQ'; }).map(function (x) { return x.exam_id; });
+      var pdfIds = items.filter(function (x) { return x.exam_type === 'PDF'; }).map(function (x) { return x.exam_id; });
+
+      var st = getState();
+      var papers = (st && st.data && st.data.papers) || [];
+      var paperById = new Map(papers.map(function (p) { return [String(p.id), p]; }));
+      var pdfById = new Map((R.pdfExams || []).map(function (e) { return [String(e.id), e]; }));
+      var dir = await ensureStudentDir(forceRefresh);
+
+      var groupMaxMarks = 0;
+      var totalWeight = 0;
+      items.forEach(function (it) {
+        totalWeight += Number(it.weight || 100);
+        if (it.exam_type === 'MCQ') {
+          var p = paperById.get(it.exam_id);
+          groupMaxMarks += p ? Number(p.totalMarks || p.totalQuestions || 0) : 0;
+        } else {
+          var px = pdfById.get(it.exam_id);
+          groupMaxMarks += px ? Math.max(Number(px.question_count || 0) * Number(px.marks_per_question || 1), 1) : 0;
+        }
+      });
+
+      var attempts = [];
+
+      if (mcqIds.length) {
+        var mq = sb()
+          .from('results')
+          .select('id,student_id,student_name,paper_id,score,total_marks,percentage,time_taken_sec,submitted_at')
+          .in('paper_id', mcqIds);
+        if (R.filters.dateFrom) mq = mq.gte('submitted_at', new Date(R.filters.dateFrom).toISOString());
+        if (R.filters.dateTo) mq = mq.lte('submitted_at', new Date(R.filters.dateTo + 'T23:59:59').toISOString());
+        var mRes = await resilient(function () { return mq; }, 2);
+        if (mRes.error) throw mRes.error;
+        (mRes.data || []).forEach(function (r) {
+          var u = dir.byId.get(String(r.student_id || '')) || {};
+          var exMeta = examMap.get('MCQ:' + r.paper_id);
+          attempts.push({
+            student_id: r.student_id,
+            student_name: u.name || r.student_name || r.student_id,
+            institute: u.institute || 'Unassigned',
+            batch: u.batch || '',
+            district: u.district || '',
+            whatsapp: u.whatsapp || u.phone || '',
+            phone: u.phone || '',
+            exam_type: 'MCQ',
+            exam_id: String(r.paper_id),
+            weight: exMeta ? exMeta.weight : 100,
+            score: Number(r.score || 0),
+            total_marks: Number(r.total_marks || 100),
+            percentage: Number(r.percentage || 0),
+            time_taken_sec: Number(r.time_taken_sec || 0),
+            submitted_at: r.submitted_at
+          });
+        });
+      }
+
+      if (pdfIds.length) {
+        var pq = sb()
+          .from('pdf_attempts')
+          .select('id,exam_id,student_id,score,percentage,time_taken_sec,submitted_at')
+          .in('exam_id', pdfIds)
+          .not('submitted_at', 'is', null);
+        if (R.filters.dateFrom) pq = pq.gte('submitted_at', new Date(R.filters.dateFrom).toISOString());
+        if (R.filters.dateTo) pq = pq.lte('submitted_at', new Date(R.filters.dateTo + 'T23:59:59').toISOString());
+        var pRes = await resilient(function () { return pq; }, 2);
+        if (pRes.error) throw pRes.error;
+        (pRes.data || []).forEach(function (pa) {
+          var u = dir.byAuthId.get(String(pa.student_id || '')) || dir.byId.get(String(pa.student_id || '')) || {};
+          var px = pdfById.get(String(pa.exam_id));
+          var maxM = px ? Math.max(Number(px.question_count || 0) * Number(px.marks_per_question || 1), 1) : 100;
+          var sc = Number(pa.score || 0);
+          var pct = pa.percentage != null ? Number(pa.percentage) : (maxM > 0 ? Math.round((sc / maxM) * 10000) / 100 : 0);
+          var exMeta = examMap.get('PDF:' + pa.exam_id);
+          attempts.push({
+            student_id: u.id || pa.student_id,
+            student_name: u.name || 'Student',
+            institute: u.institute || 'Unassigned',
+            batch: u.batch || '',
+            district: u.district || '',
+            whatsapp: u.whatsapp || u.phone || '',
+            phone: u.phone || '',
+            exam_type: 'PDF',
+            exam_id: String(pa.exam_id),
+            weight: exMeta ? exMeta.weight : 100,
+            score: sc,
+            total_marks: maxM,
+            percentage: pct,
+            time_taken_sec: Number(pa.time_taken_sec || 0),
+            submitted_at: pa.submitted_at
+          });
+        });
+      }
+
+      var computed = computeClientRanking(attempts, {
+        attemptRule: R.multiAttemptRule,
+        combineMode: R.multiCombineMode,
+        tieBreakerTime: R.multiTieBreaker,
+        totalWeight: totalWeight,
+        examCount: Math.max(items.length, 1),
+        groupMaxMarks: groupMaxMarks,
+        filters: { dateFrom: R.filters.dateFrom, dateTo: R.filters.dateTo }
+      });
+      computed.groupTitles = selectedGroups.map(function (g) { return g.title; });
+      computed.examCount = items.length;
+      R.multiData = computed;
+      R.boardCache[cacheKey] = computed;
+      R.page = 1;
+    } catch (err) {
+      toast((err && err.message) || String(err), 'error');
+    } finally {
+      R.loadingBoard = false;
+      renderHost();
+    }
+  }
+
+  async function loadSingleExamLeaderboard(forceRefresh) {
     if (!R.singleKey) {
       var st = getState();
       var firstMcq = st && st.data && st.data.papers && st.data.papers[0];
@@ -428,6 +742,15 @@
     var examType = parts[0];
     var examId = parts.slice(1).join(':');
 
+    var cacheKey = 'S:' + R.singleKey + '|' + R.singleAttemptRule + '|' + (R.singleTieBreaker ? 1 : 0) + '|' + (R.filters.dateFrom || '') + '|' + (R.filters.dateTo || '');
+    if (!forceRefresh && R.boardCache[cacheKey]) {
+      R.singleData = R.boardCache[cacheKey];
+      R.page = 1;
+      R.loadingBoard = false;
+      renderHost();
+      return;
+    }
+
     R.loadingBoard = true;
     renderHost();
     try {
@@ -437,9 +760,9 @@
           p_exam_id: examId,
           p_attempt_rule: R.singleAttemptRule,
           p_tie_breaker_time: R.singleTieBreaker,
-          p_institute: R.filters.institute || null,
-          p_batch: R.filters.batch || null,
-          p_district: R.filters.district || null,
+          p_institute: null,
+          p_batch: null,
+          p_district: null,
           p_date_from: R.filters.dateFrom ? new Date(R.filters.dateFrom).toISOString() : null,
           p_date_to: R.filters.dateTo ? new Date(R.filters.dateTo + 'T23:59:59').toISOString() : null
         });
@@ -461,6 +784,8 @@
                 institute: u.institute || 'Unassigned',
                 batch: u.batch || '',
                 district: u.district || '',
+                whatsapp: u.whatsapp || u.phone || '',
+                phone: u.phone || '',
                 exam_type: 'MCQ',
                 exam_id: examId,
                 score: x.score,
@@ -474,16 +799,18 @@
             attemptRule: R.singleAttemptRule,
             combineMode: 'best_sitting',
             tieBreakerTime: R.singleTieBreaker,
-            filters: R.filters
+            filters: { dateFrom: R.filters.dateFrom, dateTo: R.filters.dateTo }
           });
           computed.exam_title = paper ? paper.title : 'MCQ Exam';
           R.singleData = computed;
+          R.boardCache[cacheKey] = computed;
         } else {
           toast(res.error.message || 'Could not compute exam ranking.', 'error');
         }
         return;
       }
       R.singleData = res.data;
+      if (res.data) R.boardCache[cacheKey] = res.data;
       R.page = 1;
     } catch (err) {
       toast((err && err.message) || String(err), 'error');
@@ -717,12 +1044,12 @@
     try {
       var groupId = R.modalGroup && R.modalGroup.id;
       if (groupId) {
-        var upd = await sb().from('ranking_groups').update(payload).eq('id', groupId).select().single();
+        var upd = await sb().from('ranking_groups').update(payload).eq('id', groupId).select(GROUP_SELECT_COLS).single();
         if (upd.error) throw upd.error;
         var delLinks = await sb().from('ranking_group_exams').delete().eq('group_id', groupId);
         if (delLinks.error) throw delLinks.error;
       } else {
-        var ins = await sb().from('ranking_groups').insert(payload).select().single();
+        var ins = await sb().from('ranking_groups').insert(payload).select(GROUP_SELECT_COLS).single();
         if (ins.error) throw ins.error;
         groupId = ins.data.id;
       }
@@ -741,9 +1068,10 @@
       if (insLinks.error) throw insLinks.error;
 
       closeGroupModal();
+      clearBoardCache();
       R.selectedGroupId = groupId;
       toast('Ranking group saved.', 'success');
-      await loadGroups(true);
+      await loadGroups(true, true);
     } catch (err) {
       toast((err && err.message) || String(err), 'error');
       if (btn) { btn.disabled = false; btn.textContent = 'Save Ranking Group'; }
@@ -753,8 +1081,9 @@
   async function patchGroupFlag(groupId, patch) {
     if (!isAdmin()) return;
     try {
-      var res = await sb().from('ranking_groups').update(patch).eq('id', groupId).select().single();
+      var res = await sb().from('ranking_groups').update(patch).eq('id', groupId).select(GROUP_SELECT_COLS).single();
       if (res.error) throw res.error;
+      clearBoardCache('G:' + groupId + '|');
       R.groups = R.groups.map(function (g) { return g.id === groupId ? Object.assign({}, g, res.data) : g; });
       if (R.selectedGroupDetail && R.selectedGroupDetail.group && R.selectedGroupDetail.group.id === groupId) {
         R.selectedGroupDetail.group = Object.assign({}, R.selectedGroupDetail.group, res.data);
@@ -772,9 +1101,12 @@
       try {
         var res = await sb().from('ranking_groups').delete().eq('id', groupId);
         if (res.error) throw res.error;
+        clearBoardCache();
+        R.checkedGroupIds = (R.checkedGroupIds || []).filter(function (id) { return id !== groupId; });
+        if (R.checkedGroupIds.length < 2) R.multiActive = false;
         toast('Ranking group deleted.', 'info');
         if (R.selectedGroupId === groupId) R.selectedGroupId = null;
-        await loadGroups(false);
+        await loadGroups(false, true);
       } catch (err) {
         toast((err && err.message) || String(err), 'error');
       }
@@ -796,53 +1128,94 @@
      CURRENT VIEW DATA + FILTERING + EXPORT PAYLOAD
      ------------------------------------------------------------------- */
   function getActiveBoardSnapshot() {
+    var cohortActive = hasCohortFilter();
+
     if (R.tab === 'demo') {
       var demoRes = computeClientRanking(buildSampleDemoDataset(), {
         attemptRule: 'best',
         combineMode: 'best_sitting',
         tieBreakerTime: true,
-        filters: R.filters
+        filters: { dateFrom: R.filters.dateFrom, dateTo: R.filters.dateTo }
       });
+      var demoRows = filterAndRankRows(demoRes.rows, true);
       return {
         title: '2028 A/L – Unit 1 Paper (Sample Preview)',
         subtitle: 'Demo preview with 30 students across 3 institutes',
-        rows: demoRes.rows,
-        totalParticipants: demoRes.total_participants,
+        rows: demoRows,
+        totalParticipants: cohortActive ? demoRows.length : demoRes.total_participants,
         filters: demoRes.filters,
         showMarks: true,
         showInstitute: true,
         myEntry: null,
-        group: null
+        group: null,
+        isMulti: false
       };
     }
+
     if (R.tab === 'single' && isAdmin()) {
       var sd = R.singleData || { exam_title: 'Single Exam Ranking', rows: [], total_participants: 0, filters: {} };
+      var singleRows = filterAndRankRows(sd.rows || [], R.singleTieBreaker);
       return {
         title: sd.exam_title || 'Single Exam Ranking',
         subtitle: R.singleKey ? R.singleKey.split(':')[0] + ' Exam Live Leaderboard' : '',
-        rows: sd.rows || [],
-        totalParticipants: sd.total_participants || 0,
+        rows: singleRows,
+        totalParticipants: cohortActive ? singleRows.length : (sd.total_participants || singleRows.length),
         filters: sd.filters || { institutes: [], batches: [], districts: [] },
         showMarks: true,
         showInstitute: true,
         myEntry: null,
-        group: null
+        group: null,
+        isMulti: false
       };
     }
+
+    if (R.tab === 'groups' && R.multiActive && isAdmin()) {
+      var md = R.multiData || { rows: [], total_participants: 0, filters: { institutes: [], batches: [], districts: [] }, groupTitles: [], examCount: 0 };
+      var multiRows = filterAndRankRows(md.rows || [], R.multiTieBreaker);
+      var titles = md.groupTitles || [];
+      var combinedTitle = titles.length === 2
+        ? ('Combined: ' + titles.join(' + '))
+        : ('Combined Ranking (' + titles.length + ' Groups)');
+      return {
+        title: combinedTitle,
+        subtitle: titles.join(' · ') + (md.examCount ? (' (' + md.examCount + ' unique exams)') : ''),
+        rows: multiRows,
+        totalParticipants: cohortActive ? multiRows.length : (md.total_participants || multiRows.length),
+        filters: md.filters || { institutes: [], batches: [], districts: [] },
+        showMarks: true,
+        showInstitute: true,
+        myEntry: null,
+        group: null,
+        isMulti: true
+      };
+    }
+
     var det = R.selectedGroupDetail;
     var grp = det && det.group;
     var admin = isAdmin();
+    var tieOn = grp ? grp.tie_breaker_time !== false : true;
+    var grpRows = filterAndRankRows((det && det.rows) || [], tieOn);
+    var myEntry = det ? det.my_entry : null;
+    if (myEntry && cohortActive) {
+      var myMatch = grpRows.find(function (r) {
+        return r.is_me || (myEntry.student_id && r.student_id === myEntry.student_id);
+      });
+      if (myMatch) {
+        myEntry = Object.assign({}, myEntry, { rank: myMatch.rank });
+      }
+    }
     return {
       title: grp ? grp.title : 'Ranking Leaderboard',
       subtitle: grp && grp.description ? grp.description : '',
-      rows: (det && det.rows) || [],
-      totalParticipants: (det && det.total_participants) || 0,
+      rows: grpRows,
+      totalParticipants: cohortActive ? grpRows.length : ((det && det.total_participants) || grpRows.length),
       filters: (det && det.filters) || { institutes: [], batches: [], districts: [] },
       showMarks: admin ? true : (grp ? grp.show_marks !== false : true),
       showInstitute: admin ? true : (grp ? grp.show_institute !== false : true),
       previewFlags: grp ? { show_marks: grp.show_marks !== false, show_institute: grp.show_institute !== false } : null,
-      myEntry: det ? det.my_entry : null,
-      group: grp || null
+      myEntry: myEntry,
+      group: grp || null,
+      isMulti: false
     };
   }
 
@@ -858,11 +1231,14 @@
 
   function buildFilterLabel() {
     var parts = [];
-    if (R.filters.institute) parts.push(R.filters.institute);
-    if (R.filters.batch) parts.push(R.filters.batch);
+    if (R.filters.institutes && R.filters.institutes.length) parts.push(R.filters.institutes.join(' + '));
+    if (R.filters.batches && R.filters.batches.length) parts.push(R.filters.batches.join(' + '));
     if (R.filters.district) parts.push(R.filters.district);
     if (R.filters.dateFrom || R.filters.dateTo) {
       parts.push((R.filters.dateFrom || 'Start') + ' to ' + (R.filters.dateTo || 'Now'));
+    }
+    if (R.filters.search && R.filters.search.trim()) {
+      parts.push('Search: "' + R.filters.search.trim() + '"');
     }
     return parts.join(' · ');
   }
@@ -881,16 +1257,19 @@
     // For admin exporting a Ranking Group, honor the group's show_marks / show_institute switches in the exported sheet too
     var showMarks = snap.group ? snap.group.show_marks !== false : snap.showMarks;
     var showInstitute = snap.group ? snap.group.show_institute !== false : snap.showInstitute;
+    var hasSearch = !!(R.filters.search && R.filters.search.trim());
+    var totalCount = hasSearch ? rows.length : (snap.totalParticipants || rows.length);
     var payload = {
       title: snap.title,
       dateLabel: fmtDateShort(new Date()),
-      totalStudents: snap.totalParticipants || rows.length,
+      totalStudents: totalCount,
       filterLabel: buildFilterLabel(),
       showMarks: showMarks,
       showInstitute: showInstitute,
       rows: rows
     };
     if (kind === 'pdf') window.rankingExport.exportPdf(payload);
+    else if (kind === 'csv' && typeof window.rankingExport.exportCsv === 'function') window.rankingExport.exportCsv(payload);
     else window.rankingExport.exportPng(payload);
   }
 
@@ -931,12 +1310,44 @@
     );
   }
 
-  function filtersBarHtml(facets) {
+  function filtersBarHtml(facets, filteredCount) {
     var f = R.filters;
     var insts = (facets && facets.institutes) || [];
     var batches = (facets && facets.batches) || [];
     var dists = (facets && facets.districts) || [];
     var selCls = 'px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#FFC907]';
+    var selectedInstSet = new Set((f.institutes || []).map(function (x) { return String(x).toLowerCase(); }));
+    var selectedBatchSet = new Set((f.batches || []).map(function (x) { return String(x).toLowerCase(); }));
+    var anyActive = hasCohortFilter() || !!(f.dateFrom || f.dateTo || (f.search && f.search.trim()));
+
+    var multiInstHtml = insts.length
+      ? '<div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">' +
+          '<span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Institutes (Multi):</span>' +
+          '<button type="button" onclick="rankingPortal.clearInstitutes()" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ' +
+            (!selectedInstSet.size ? 'bg-[#0B1F3F] text-white border-[#0B1F3F]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') + '">All</button>' +
+          insts.map(function (x) {
+            var on = selectedInstSet.has(String(x).toLowerCase());
+            return '<button type="button" data-inst="' + esc(x) + '" onclick="rankingPortal.toggleInstitute(this.dataset.inst)" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ' +
+              (on ? 'bg-[#0A8F5B] text-white border-[#0A8F5B] shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100') + '">' +
+              (on ? '✓ ' : '') + esc(x) + '</button>';
+          }).join('') +
+        '</div>'
+      : '';
+
+    var multiBatchHtml = batches.length
+      ? '<div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">' +
+          '<span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Batches (Multi):</span>' +
+          '<button type="button" onclick="rankingPortal.clearBatches()" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ' +
+            (!selectedBatchSet.size ? 'bg-[#0B1F3F] text-white border-[#0B1F3F]' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') + '">All</button>' +
+          batches.map(function (x) {
+            var on = selectedBatchSet.has(String(x).toLowerCase());
+            return '<button type="button" data-batch="' + esc(x) + '" onclick="rankingPortal.toggleBatch(this.dataset.batch)" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ' +
+              (on ? 'bg-[#FFC907] text-[#0B1F3F] border-[#E5B000] shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100') + '">' +
+              (on ? '✓ ' : '') + esc(x) + '</button>';
+          }).join('') +
+        '</div>'
+      : '';
+
     return (
       '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm space-y-2.5">' +
         '<div class="flex flex-wrap items-center gap-2">' +
@@ -945,14 +1356,6 @@
             '<input type="text" id="rk-search-inp" value="' + esc(f.search) + '" oninput="rankingPortal.setSearch(this.value)" ' +
               'placeholder="Search by student name or ID…" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm outline-none focus:border-[#FFC907]" />' +
           '</div>' +
-          '<select onchange="rankingPortal.setFilter(\'institute\', this.value)" class="' + selCls + '">' +
-            '<option value="">All Institutes</option>' +
-            insts.map(function (x) { return '<option value="' + esc(x) + '" ' + (f.institute === x ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
-          '</select>' +
-          '<select onchange="rankingPortal.setFilter(\'batch\', this.value)" class="' + selCls + '">' +
-            '<option value="">All Batches</option>' +
-            batches.map(function (x) { return '<option value="' + esc(x) + '" ' + (f.batch === x ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
-          '</select>' +
           '<select onchange="rankingPortal.setFilter(\'district\', this.value)" class="' + selCls + '">' +
             '<option value="">All Districts</option>' +
             dists.map(function (x) { return '<option value="' + esc(x) + '" ' + (f.district === x ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
@@ -961,6 +1364,14 @@
           '<input type="date" value="' + esc(f.dateTo) + '" onchange="rankingPortal.setFilter(\'dateTo\', this.value)" title="To date" class="' + selCls + '" />' +
           '<button type="button" onclick="rankingPortal.resetFilters()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">All Students</button>' +
         '</div>' +
+        multiInstHtml +
+        multiBatchHtml +
+        (anyActive && filteredCount != null
+          ? '<div class="pt-1 text-[11px] font-semibold text-[#0A8F5B] flex flex-wrap items-center justify-between gap-2">' +
+              '<span>Showing ' + esc(filteredCount) + ' filtered student' + (filteredCount === 1 ? '' : 's') + (hasCohortFilter() ? ' · Ranks recalculated dynamically' : '') + '</span>' +
+              (buildFilterLabel() ? '<span class="text-slate-500">' + esc(buildFilterLabel()) + '</span>' : '') +
+            '</div>'
+          : '') +
       '</div>'
     );
   }
@@ -1068,9 +1479,9 @@
   }
 
   function renderAdminPage() {
-    var st = getState();
     var snap = getActiveBoardSnapshot();
     var catalog = allExamCatalog();
+    var visibleRows = applySearchFilter(snap.rows);
 
     var tabBtn = function (id, label) {
       var on = R.tab === id;
@@ -1082,14 +1493,20 @@
       '<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">' +
         '<div>' +
           '<h1 class="text-2xl font-extrabold text-slate-900">' + (isSi() ? 'විභාග ශ්‍රේණිගත කිරීම් (Rankings)' : 'Exam Rankings & Leaderboards') + '</h1>' +
-          '<p class="text-sm text-slate-500 mt-0.5">Combine multiple MCQ & PDF sittings, filter by institute/batch/district, and export hero-styled A4 PDF or PNG.</p>' +
+          '<p class="text-sm text-slate-500 mt-0.5">Combine multiple MCQ & PDF sittings, filter across multiple institutes/batches, and export PDF, PNG, or CSV.</p>' +
         '</div>' +
         '<div class="flex flex-wrap items-center gap-2">' +
+          '<button type="button" onclick="rankingPortal.refreshBoard()" title="Refresh latest results" class="px-3 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">' +
+            '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Refresh' +
+          '</button>' +
           '<button type="button" onclick="rankingPortal.exportPdf()" class="px-4 py-2.5 rounded-xl bg-[#0A8F5B] hover:bg-[#08754A] text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2">' +
-            '<i data-lucide="file-down" class="w-4 h-4"></i> Download Ranking PDF' +
+            '<i data-lucide="file-down" class="w-4 h-4"></i> PDF' +
           '</button>' +
           '<button type="button" onclick="rankingPortal.exportPng()" class="px-4 py-2.5 rounded-xl bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2">' +
-            '<i data-lucide="image-down" class="w-4 h-4"></i> Download as Image (PNG)' +
+            '<i data-lucide="image-down" class="w-4 h-4"></i> PNG' +
+          '</button>' +
+          '<button type="button" onclick="rankingPortal.exportCsv()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2">' +
+            '<i data-lucide="table" class="w-4 h-4"></i> CSV' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -1110,6 +1527,24 @@
     if (R.setupMissing && R.tab === 'groups') {
       body = renderSetupBanner();
     } else if (R.tab === 'groups') {
+      var multiBar = '';
+      if (R.groups.length >= 2) {
+        if (R.checkedGroupIds.length >= 2) {
+          multiBar =
+            '<div class="mb-2.5 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">' +
+              '<div class="text-xs font-extrabold text-emerald-900">' + R.checkedGroupIds.length + ' groups selected</div>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<button type="button" onclick="rankingPortal.activateMultiGroup()" class="px-3 py-1.5 rounded-xl bg-[#0A8F5B] hover:bg-[#08754A] text-white text-xs font-bold shadow-xs">' +
+                  (R.multiActive ? 'Recompute' : 'Combine (' + R.checkedGroupIds.length + ')') +
+                '</button>' +
+                '<button type="button" onclick="rankingPortal.clearCheckedGroups()" class="px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white">Clear</button>' +
+              '</div>' +
+            '</div>';
+        } else {
+          multiBar = '<div class="mb-2 px-1 text-[11px] font-semibold text-slate-400">Tick 2 or more groups below to compute a combined leaderboard.</div>';
+        }
+      }
+
       var groupSidebar = R.loadingGroups
         ? '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-400">Loading ranking groups…</div>'
         : R.groups.length === 0
@@ -1118,19 +1553,24 @@
               '<p class="text-xs text-slate-500">Create a group (e.g. "2028 A/L – Unit 1 Paper") to combine multiple sittings or mix MCQ & PDF exams.</p>' +
               '<button type="button" onclick="rankingPortal.openGroupModal()" class="px-4 py-2 rounded-xl bg-[#FFC907] text-[#0B1F3F] text-xs font-bold">+ Create First Group</button>' +
             '</div>'
-          : '<div class="space-y-2.5">' + R.groups.map(function (g) {
-              var active = g.id === R.selectedGroupId;
+          : multiBar + '<div class="space-y-2.5">' + R.groups.map(function (g) {
+              var active = !R.multiActive && g.id === R.selectedGroupId;
+              var isChecked = R.checkedGroupIds.indexOf(g.id) !== -1;
               var exCount = (g.ranking_group_exams || []).length;
               return (
                 '<div onclick="rankingPortal.selectGroup(\'' + esc(g.id) + '\')" class="cursor-pointer rounded-2xl border p-4 transition ' +
-                  (active ? 'bg-[#FFFDF0] border-[#FFC907] shadow-sm ring-1 ring-[#FFC907]' : 'bg-white border-slate-200 hover:border-slate-300') + '">' +
+                  (active ? 'bg-[#FFFDF0] border-[#FFC907] shadow-sm ring-1 ring-[#FFC907]'
+                    : (R.multiActive && isChecked ? 'bg-emerald-50/70 border-emerald-400 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300')) + '">' +
                   '<div class="flex items-start justify-between gap-2">' +
-                    '<div class="font-extrabold text-sm text-slate-900 leading-snug">' + esc(g.title) + '</div>' +
+                    '<div class="flex items-start gap-2 min-w-0">' +
+                      '<input type="checkbox" ' + (isChecked ? 'checked' : '') + ' onclick="event.stopPropagation(); rankingPortal.toggleCheckGroup(\'' + esc(g.id) + '\')" title="Select to combine multiple groups" class="mt-0.5 w-4 h-4 accent-[#0A8F5B] rounded shrink-0 cursor-pointer" />' +
+                      '<div class="font-extrabold text-sm text-slate-900 leading-snug break-words">' + esc(g.title) + '</div>' +
+                    '</div>' +
                     '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ' + (g.is_published ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500') + '">' +
                       (g.is_published ? 'OPEN' : 'CLOSED') +
                     '</span>' +
                   '</div>' +
-                  '<div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">' +
+                  '<div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 pl-6">' +
                     '<span>' + exCount + ' exam' + (exCount === 1 ? '' : 's') + ' · ' + esc(g.combine_mode.replace('_', ' ')) + '</span>' +
                     '<div class="flex items-center gap-1" onclick="event.stopPropagation()">' +
                       '<button type="button" onclick="rankingPortal.openGroupModal(\'' + esc(g.id) + '\')" title="Edit" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></button>' +
@@ -1142,8 +1582,38 @@
             }).join('') + '</div>';
 
       var selectedGrp = snap.group;
-      var controlsBar = selectedGrp
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">' +
+      var controlsBar = '';
+      if (snap.isMulti) {
+        controlsBar =
+          '<div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm space-y-3">' +
+            '<div class="flex flex-wrap items-start justify-between gap-3">' +
+              '<div>' +
+                '<div class="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-[#0A8F5B]">Multi-Group Combined Ranking</div>' +
+                '<div class="font-extrabold text-base text-slate-900 mt-0.5">' + esc(snap.title) + '</div>' +
+                '<div class="text-xs text-slate-500 mt-0.5">' + esc(snap.subtitle) + ' · ' + snap.totalParticipants + ' unique student(s)</div>' +
+              '</div>' +
+              '<button type="button" onclick="rankingPortal.exitMultiGroup()" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">Exit Combined View</button>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">' +
+              '<select onchange="rankingPortal.setMultiOption(\'mode\', this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">' +
+                '<option value="sum" ' + (R.multiCombineMode === 'sum' ? 'selected' : '') + '>Combine: Sum of Marks</option>' +
+                '<option value="average" ' + (R.multiCombineMode === 'average' ? 'selected' : '') + '>Combine: Average %</option>' +
+                '<option value="weighted" ' + (R.multiCombineMode === 'weighted' ? 'selected' : '') + '>Combine: Weighted %</option>' +
+                '<option value="best_sitting" ' + (R.multiCombineMode === 'best_sitting' ? 'selected' : '') + '>Combine: Best Sitting</option>' +
+              '</select>' +
+              '<select onchange="rankingPortal.setMultiOption(\'rule\', this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">' +
+                '<option value="best" ' + (R.multiAttemptRule === 'best' ? 'selected' : '') + '>Attempt: Best Mark</option>' +
+                '<option value="first" ' + (R.multiAttemptRule === 'first' ? 'selected' : '') + '>Attempt: First Attempt</option>' +
+                '<option value="latest" ' + (R.multiAttemptRule === 'latest' ? 'selected' : '') + '>Attempt: Latest Attempt</option>' +
+              '</select>' +
+              '<label class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">' +
+                '<input type="checkbox" ' + (R.multiTieBreaker ? 'checked' : '') + ' onchange="rankingPortal.setMultiOption(\'tie\', this.checked)" class="accent-[#0A8F5B]" /> Faster time breaks ties' +
+              '</label>' +
+            '</div>' +
+          '</div>';
+      } else if (selectedGrp) {
+        controlsBar =
+          '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">' +
             '<div>' +
               '<div class="font-extrabold text-base text-slate-900">' + esc(selectedGrp.title) + '</div>' +
               '<div class="text-xs text-slate-500">' + snap.totalParticipants + ' unique student(s) · Attempt: ' + esc(selectedGrp.attempt_rule) + ' · Mode: ' + esc(selectedGrp.combine_mode.replace('_', ' ')) + '</div>' +
@@ -1166,19 +1636,20 @@
                 '<option value="50" ' + (Number(selectedGrp.top_limit) === 50 ? 'selected' : '') + '>Student View: Top 50</option>' +
               '</select>' +
             '</div>' +
-          '</div>'
-        : '';
+          '</div>';
+      }
 
+      var showBoard = snap.isMulti || !!selectedGrp;
       body =
         '<div class="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5 items-start">' +
           '<div>' + groupSidebar + '</div>' +
           '<div class="space-y-4">' +
             controlsBar +
-            (selectedGrp ? filtersBarHtml(snap.filters) : '') +
+            (showBoard ? filtersBarHtml(snap.filters, visibleRows.length) : '') +
             (R.loadingBoard
               ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Calculating rankings…</div>'
-              : selectedGrp
-                ? podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)
+              : showBoard
+                ? podiumHtml(visibleRows, true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)
                 : '') +
           '</div>' +
         '</div>';
@@ -1210,20 +1681,20 @@
       body =
         '<div class="space-y-4">' +
           selectorBar +
-          filtersBarHtml(snap.filters) +
+          filtersBarHtml(snap.filters, visibleRows.length) +
           (R.loadingBoard
             ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Calculating ranking…</div>'
-            : podiumHtml(applySearchFilter(snap.rows), true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)) +
+            : podiumHtml(visibleRows, true, true) + leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants)) +
         '</div>';
     } else {
       body =
         '<div class="space-y-4">' +
           '<div class="rounded-2xl bg-[#FFF9DB] border border-[#F3DE8A] p-4 flex flex-wrap items-center justify-between gap-3">' +
-            '<div class="text-xs sm:text-sm font-semibold text-[#0B1F3F]"><strong>Sample Sandbox (30 Students · 3 Institutes):</strong> Test Sinhala/English rendering, tie handling (#2 = #2 -> #4), filters, and Hero-styled A4 PDF / PNG export.</div>' +
+            '<div class="text-xs sm:text-sm font-semibold text-[#0B1F3F]"><strong>Sample Sandbox (30 Students · 3 Institutes):</strong> Test Sinhala/English rendering, tie handling (#2 = #2 -> #4), multi-filters, and Hero-styled A4 PDF / PNG / CSV export.</div>' +
             '<span class="px-3 py-1 rounded-full bg-white text-xs font-extrabold text-[#0A8F5B]">' + snap.totalParticipants + ' Participants</span>' +
           '</div>' +
-          filtersBarHtml(snap.filters) +
-          podiumHtml(applySearchFilter(snap.rows), true, true) +
+          filtersBarHtml(snap.filters, visibleRows.length) +
+          podiumHtml(visibleRows, true, true) +
           leaderboardTableHtml(snap.rows, true, true, snap.title, snap.totalParticipants) +
         '</div>';
     }
@@ -1235,6 +1706,7 @@
     var snap = getActiveBoardSnapshot();
     var grp = snap.group;
     var my = snap.myEntry;
+    var visibleRows = applySearchFilter(snap.rows);
 
     if (R.setupMissing) {
       return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">Rankings are not enabled yet. Check back soon.</div>';
@@ -1295,10 +1767,10 @@
         '</div>' +
         groupSelector +
         myBanner +
-        filtersBarHtml(snap.filters) +
+        filtersBarHtml(snap.filters, visibleRows.length) +
         (R.loadingBoard
           ? '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">Loading leaderboard…</div>'
-          : podiumHtml(applySearchFilter(snap.rows), snap.showMarks, snap.showInstitute) + leaderboardTableHtml(snap.rows, snap.showMarks, snap.showInstitute, snap.title, snap.totalParticipants)) +
+          : podiumHtml(visibleRows, snap.showMarks, snap.showInstitute) + leaderboardTableHtml(snap.rows, snap.showMarks, snap.showInstitute, snap.title, snap.totalParticipants)) +
       '</div>'
     );
   }
@@ -1342,7 +1814,7 @@
       st.mobileSidebarOpen = false;
       st.profileMenuOpen = false;
       if (isAdmin()) loadPdfExamsCatalog();
-      loadGroups(true);
+      loadGroups(true, false);
       return;
     }
     return oldNavigate ? oldNavigate.apply(this, arguments) : undefined;
@@ -1358,19 +1830,64 @@
     return oldRender ? oldRender.apply(this, arguments) : undefined;
   };
 
+  function reloadActiveBoard(force) {
+    if (R.tab === 'groups') {
+      if (R.multiActive && isAdmin()) loadMultiGroupLeaderboard(force);
+      else if (R.selectedGroupId) loadGroupLeaderboard(R.selectedGroupId, force);
+      else renderHost();
+    } else if (R.tab === 'single') {
+      loadSingleExamLeaderboard(force);
+    } else {
+      renderHost();
+    }
+  }
+
   window.rankingPortal = {
     setTab: function (tab) {
       R.tab = tab;
       R.page = 1;
-      if (tab === 'single') loadSingleExamLeaderboard();
-      else if (tab === 'groups') loadGroups(true);
+      if (tab === 'single') loadSingleExamLeaderboard(false);
+      else if (tab === 'groups') loadGroups(true, false);
       else renderHost();
     },
     reload: function () {
+      clearBoardCache();
+      R.studentDirCache = null;
       if (isAdmin()) loadPdfExamsCatalog();
-      loadGroups(true);
+      loadGroups(true, true);
     },
-    selectGroup: function (gid) { loadGroupLeaderboard(gid); },
+    refreshBoard: function () {
+      clearBoardCache();
+      R.studentDirCache = null;
+      if (isAdmin()) loadPdfExamsCatalog();
+      reloadActiveBoard(true);
+    },
+    selectGroup: function (gid) { loadGroupLeaderboard(gid, false); },
+    toggleCheckGroup: function (gid) {
+      var idx = R.checkedGroupIds.indexOf(gid);
+      if (idx >= 0) R.checkedGroupIds.splice(idx, 1);
+      else R.checkedGroupIds.push(gid);
+      if (R.checkedGroupIds.length < 2) R.multiActive = false;
+      renderHost();
+    },
+    clearCheckedGroups: function () {
+      R.checkedGroupIds = [];
+      R.multiActive = false;
+      renderHost();
+    },
+    activateMultiGroup: function () { loadMultiGroupLeaderboard(false); },
+    exitMultiGroup: function () {
+      R.multiActive = false;
+      R.page = 1;
+      if (R.selectedGroupId) loadGroupLeaderboard(R.selectedGroupId, false);
+      else renderHost();
+    },
+    setMultiOption: function (kind, val) {
+      if (kind === 'mode') R.multiCombineMode = val;
+      else if (kind === 'rule') R.multiAttemptRule = val;
+      else R.multiTieBreaker = !!val;
+      loadMultiGroupLeaderboard(false);
+    },
     openGroupModal: openGroupModal,
     closeModal: closeGroupModal,
     toggleExam: toggleExamInModal,
@@ -1386,24 +1903,54 @@
     toggleFlag: function (gid, key, next) { var p = {}; p[key] = !!next; patchGroupFlag(gid, p); },
     setTopLimit: function (gid, val) { patchGroupFlag(gid, { top_limit: val ? Number(val) : null }); },
     deleteGroup: deleteGroup,
-    selectSingleExam: function (k) { R.singleKey = k; loadSingleExamLeaderboard(); },
+    selectSingleExam: function (k) { R.singleKey = k; loadSingleExamLeaderboard(false); },
     setSingleOption: function (kind, val) {
       if (kind === 'rule') R.singleAttemptRule = val;
       else R.singleTieBreaker = !!val;
-      loadSingleExamLeaderboard();
+      loadSingleExamLeaderboard(false);
+    },
+    toggleInstitute: function (inst) {
+      var arr = R.filters.institutes || [];
+      var idx = arr.findIndex(function (x) { return String(x).toLowerCase() === String(inst).toLowerCase(); });
+      if (idx >= 0) arr.splice(idx, 1);
+      else arr.push(inst);
+      R.filters.institutes = arr;
+      R.page = 1;
+      renderHost();
+    },
+    clearInstitutes: function () {
+      R.filters.institutes = [];
+      R.page = 1;
+      renderHost();
+    },
+    toggleBatch: function (batch) {
+      var arr = R.filters.batches || [];
+      var idx = arr.findIndex(function (x) { return String(x).toLowerCase() === String(batch).toLowerCase(); });
+      if (idx >= 0) arr.splice(idx, 1);
+      else arr.push(batch);
+      R.filters.batches = arr;
+      R.page = 1;
+      renderHost();
+    },
+    clearBatches: function () {
+      R.filters.batches = [];
+      R.page = 1;
+      renderHost();
     },
     setFilter: function (key, val) {
       R.filters[key] = val;
       R.page = 1;
-      if (R.tab === 'groups' && R.selectedGroupId) loadGroupLeaderboard(R.selectedGroupId);
-      else if (R.tab === 'single') loadSingleExamLeaderboard();
-      else renderHost();
+      if (key === 'dateFrom' || key === 'dateTo') {
+        reloadActiveBoard(false);
+      } else {
+        renderHost();
+      }
     },
     resetFilters: function () {
-      R.filters = { institute: '', batch: '', district: '', dateFrom: '', dateTo: '', search: '' };
+      var dateChanged = !!(R.filters.dateFrom || R.filters.dateTo);
+      R.filters = { institutes: [], batches: [], district: '', dateFrom: '', dateTo: '', search: '' };
       R.page = 1;
-      if (R.tab === 'groups' && R.selectedGroupId) loadGroupLeaderboard(R.selectedGroupId);
-      else if (R.tab === 'single') loadSingleExamLeaderboard();
+      if (dateChanged) reloadActiveBoard(false);
       else renderHost();
     },
     setSearch: function (val) {
@@ -1415,6 +1962,7 @@
     },
     setPage: function (p) { R.page = Math.max(1, p); renderHost(); },
     exportPdf: function () { exportCurrent('pdf'); },
-    exportPng: function () { exportCurrent('png'); }
+    exportPng: function () { exportCurrent('png'); },
+    exportCsv: function () { exportCurrent('csv'); }
   };
 })();

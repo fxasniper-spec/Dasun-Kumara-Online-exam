@@ -20,11 +20,14 @@
     f_dur: ['Duration (minutes)', 'කාලය (මිනිත්තු)'], f_qn: ['Number of questions', 'ප්‍රශ්න ගණන'],
     f_marks: ['Marks per question', 'ප්‍රශ්නයකට ලකුණු'], f_neg: ['Negative marking (marks lost per wrong answer, 0 = off)', 'වැරදි පිළිතුරකට අඩුවන ලකුණු (0 = නැත)'],
     f_opt: ['Options per question', 'ප්‍රශ්නයකට විකල්ප ගණන'], f_year: ['Exam year', 'විභාග වර්ෂය'], f_year_all: ['All students', 'සියලුම සිසුන්'],
+    f_targets: ['Target Batches & Institutes (select 1 or more)', 'ඉලක්කගත කණ්ඩායම් සහ ආයතන (1ක් හෝ වැඩි ගණනක් තෝරන්න)'],
+    e_targets: ['Please select at least one target Exam Year / Institute (or All).', 'කරුණාකර අවම වශයෙන් එක් විභාග වර්ෂයක් හෝ ආයතනයක් තෝරන්න.'],
     f_pdf: ['Question paper (PDF, max 10 MB)', 'ප්‍රශ්න පත්‍රය (PDF, උපරිම 10 MB)'], f_pdf_keep: ['Leave empty to keep the current PDF.', 'වත්මන් PDF එක තබා ගැනීමට හිස්ව තබන්න.'],
     f_cdn: ['External CDN PDF URL (optional — auto-filled when uploading to Cloudflare R2)', 'බාහිර CDN PDF සබැඳිය (විකල්ප — Cloudflare R2 වෙත උඩුගත කළ විට ස්වයංක්‍රීයව පිරේ)'],
     f_cdn_h: ['Uploaded PDFs are stored on Cloudflare R2. You can also paste an existing HTTPS PDF URL here.', 'උඩුගත කරන PDF ගොනු Cloudflare R2 හි සුරැකේ. වලංගු HTTPS PDF සබැඳියක්ද මෙහි ඇතුළත් කළ හැකිය.'],
     locked: ['Students already started this exam, so questions, options, marks and PDF are locked.', 'සිසුන් දැනටමත් ආරම්භ කර ඇත; ප්‍රශ්න, විකල්ප, ලකුණු සහ PDF වෙනස් කළ නොහැක.'],
     save: ['Save', 'සුරකින්න'], cancel: ['Cancel', 'අවලංගු'], del: ['Delete', 'මකන්න'], back: ['Back', 'ආපසු'],
+    clone: ['Clone', 'අනුපිටපත්'],
     key: ['Answer key', 'පිළිතුරු පත්‍රය'], results: ['Results', 'ප්‍රතිඵල'], publish: ['Publish', 'පළ කරන්න'], unpublish: ['Unpublish', 'පළ කිරීම නවත්වන්න'],
     share: ['Share', 'බෙදාගන්න'], st_draft: ['Draft', 'කෙටුම්පත'], st_scheduled: ['Scheduled', 'කාලසටහන්'], st_live: ['Live', 'සජීවී'], st_ended: ['Ended', 'අවසන්'],
     min: ['min', 'මි.'], qs: ['questions', 'ප්‍රශ්න'], neg: ['negative', 'සෘණ'], submitted: ['submitted', 'යොමු කළ'], keyp: ['Key', 'පිළිතුරු'],
@@ -82,7 +85,7 @@
     exams: [], ov: {}, history: [], historyMissing: false, historyError: '',
     loaded: false, loading: false, error: '', setup: false,
     view: 'list', id: null, draft: {}, saved: {}, stats: null,
-    pubBusy: false, keyBusy: false, delBusy: false, resBusy: false
+    pubBusy: false, keyBusy: false, delBusy: false, resBusy: false, cloneBusy: false
   };
   function byId(id) { return S.exams.find(function (e) { return e.id === id; }); }
   function ovOf(id) { return S.ov[id] || { keys_set: 0, submitted: 0, in_progress: 0 }; }
@@ -101,10 +104,14 @@
   var BLUE = 'bg-blue-600 hover:bg-blue-700 text-white', RED = 'border border-rose-200 text-rose-600 hover:bg-rose-50';
 
   async function fetchPdfExams(client) {
-    var cols = 'id,title,subject,grade,duration_min,question_count,marks_per_question,negative_marks,option_count,exam_year_id,exam_code,pdf_path,pdf_size,external_pdf_url,starts_at,ends_at,is_published,review_mode,created_at';
-    var r = await client.from('pdf_exams').select(cols).order('created_at', { ascending: false });
-    if (r.error && /external_pdf_url|column.*does not exist/i.test(r.error.message || '')) {
-      r = await client.from('pdf_exams').select('*').order('created_at', { ascending: false });
+    var cols = ['id', 'title', 'subject', 'grade', 'duration_min', 'question_count', 'marks_per_question', 'negative_marks', 'option_count', 'exam_year_id', 'target_batches', 'exam_code', 'pdf_path', 'pdf_size', 'external_pdf_url', 'starts_at', 'ends_at', 'is_published', 'review_mode', 'created_at'];
+    var activeCols = cols.slice();
+    var r = await client.from('pdf_exams').select(activeCols.join(',')).order('created_at', { ascending: false });
+    for (var retry = 0; retry < 2 && r.error && /target_batches|external_pdf_url|column.*does not exist|schema cache/i.test(r.error.message || ''); retry++) {
+      var msg = r.error.message || '';
+      if (/target_batches/i.test(msg)) activeCols = activeCols.filter(function (c) { return c !== 'target_batches'; });
+      if (/external_pdf_url/i.test(msg)) activeCols = activeCols.filter(function (c) { return c !== 'external_pdf_url'; });
+      r = await client.from('pdf_exams').select(activeCols.join(',')).order('created_at', { ascending: false });
     }
     return r;
   }
@@ -131,7 +138,7 @@
       if (!client) throw new Error('Supabase client is not ready yet.');
       var r = await Promise.all([
         resilient(function () { return fetchPdfExams(client); }, 2),
-        resilient(function () { return client.from('pdf_exam_overview').select('*'); }, 2),
+        resilient(function () { return client.from('pdf_exam_overview').select('exam_id,keys_set,submitted,in_progress'); }, 2),
         resilient(function () { return fetchPdfHistory(client); }, 2).then(function (x) { return x; }, function (err) { return { error: err }; })
       ]);
       if (r[0].error) {
@@ -199,11 +206,16 @@
   function pageList() {
     var cards = S.exams.map(function (e) {
       var o = ovOf(e.id), st = status(e), ok = +o.keys_set >= e.question_count;
+      var targets = resolvePdfExamTargets(e);
+      var targetBadgesHtml = window.renderExamTargetBadgesHtml
+        ? window.renderExamTargetBadgesHtml(targets, 'All Years')
+        : targets.map(function (t) { return chip(esc(t)); }).join('');
       return '<div class="' + CARD + ' p-4 sm:p-5">' +
         '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="font-extrabold text-slate-900 truncate">' + esc(e.title) + '</h3>' +
         '<p class="text-xs text-slate-500 mt-0.5">' + esc([e.subject, e.grade].filter(Boolean).join(' \u00b7 ')) + '</p></div>' +
         '<span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ' + st[1] + '">' + L('st_' + st[0]) + '</span></div>' +
-        '<div class="flex flex-wrap gap-1.5 mt-3 text-xs font-semibold">' +
+        '<div class="flex flex-wrap gap-1.5 mt-2.5">' + targetBadgesHtml + '</div>' +
+        '<div class="flex flex-wrap gap-1.5 mt-2.5 text-xs font-semibold">' +
         chip(e.duration_min + ' ' + L('min')) + chip(e.question_count + ' ' + L('qs') + ' \u00d7 ' + +e.marks_per_question) + chip('A\u2013' + LET[e.option_count - 1]) +
         (+e.negative_marks > 0 ? chip('\u2212' + +e.negative_marks + ' ' + L('neg')) : '') + chip(L('code') + ': <span class="font-mono">' + esc(e.exam_code) + '</span>') +
         (e.external_pdf_url ? '<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700">CDN PDF</span>' : '') +
@@ -212,7 +224,7 @@
         '<div class="flex flex-wrap gap-2 mt-4">' +
         btn(L('key'), "pdfx.key('" + esc(e.id) + "')", BLUE) + btn(L('results'), "pdfx.results('" + esc(e.id) + "')") +
         btn(e.is_published ? L('unpublish') + ' / ' + L('share') : L('publish'), "pdfx.pub('" + esc(e.id) + "')") +
-        btn(L('edit'), "pdfx.edit('" + esc(e.id) + "')") + btn(L('del'), "pdfx.del('" + esc(e.id) + "')", RED) + '</div></div>';
+        btn(L('edit'), "pdfx.edit('" + esc(e.id) + "')") + btn(L('clone'), "pdfx.clone('" + esc(e.id) + "')") + btn(L('del'), "pdfx.del('" + esc(e.id) + "')", RED) + '</div></div>';
     }).join('');
     return '<div class="space-y-6"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h1 class="text-2xl font-extrabold text-slate-900">' + L('page') + '</h1>' +
       '<p class="text-sm text-slate-500 mt-0.5">' + L('sub') + '</p></div>' +
@@ -221,13 +233,24 @@
       renderPdfPublishedHistory() + '</div>';
   }
 
+  function resolvePdfExamTargets(e) {
+    if (!e) return ['All'];
+    if (Array.isArray(e.target_batches) && e.target_batches.length > 0) {
+      return e.target_batches.slice();
+    }
+    if (e.exam_year_id) {
+      var appState = getState();
+      var years = (appState && appState.data && appState.data.examYears) || [];
+      var y = years.find(function (yr) { return yr.id === e.exam_year_id; });
+      if (y) return [y.year + ' A/L'];
+    }
+    return ['All'];
+  }
+
   function resolvePdfExamYear(e) {
-    if (!e || !e.exam_year_id) return 'All Years';
-    var appState = getState();
-    var years = (appState && appState.data && appState.data.examYears) || [];
-    var y = years.find(function (yr) { return yr.id === e.exam_year_id; });
-    if (y) return y.label || (y.year + ' A/L');
-    return '';
+    var targets = resolvePdfExamTargets(e);
+    if (!targets.length || (targets.length === 1 && /^all$/i.test(targets[0]))) return 'All Years';
+    return targets.join(', ');
   }
 
   function renderYearBadges(yearText) {
@@ -288,12 +311,36 @@
     var v = function (k, d) { return e ? esc(e[k] == null ? '' : e[k]) : d; };
     var appState = getState();
     var years = (appState && appState.data && appState.data.examYears) || [];
-    var yopts = '<option value="">' + L('f_year_all') + '</option>' + years.slice().sort(function (a, b) { return a.year - b.year; }).map(function (y) {
-      return '<option value="' + esc(y.id) + '"' + (e && e.exam_year_id === y.id ? ' selected' : '') + '>' + esc(y.label || y.year) + '</option>'; }).join('');
+    var activeFilterCode = (typeof window.examYearCode === 'function' && appState && appState.examYearFilter)
+      ? window.examYearCode(appState.examYearFilter)
+      : '';
+    var selectedTargets = e
+      ? resolvePdfExamTargets(e)
+      : (activeFilterCode ? [activeFilterCode] : []);
+
+    var targetPickerHtml = '';
+    if (window.__classproExamTargets && typeof window.__classproExamTargets.renderPickerHtml === 'function') {
+      targetPickerHtml =
+        '<div class="flex items-center justify-between mb-1.5">' +
+          '<label class="' + LAB + ' mb-0">' + L('f_targets') + '</label>' +
+          '<div class="flex items-center gap-2 text-[11px] font-bold text-[#0A8F5B]">' +
+            '<button type="button" onclick="window.__classproExamTargets.selectAll(\'px-targets\', true)" class="hover:underline">All</button>' +
+            '<span class="text-slate-300">|</span>' +
+            '<button type="button" onclick="window.__classproExamTargets.selectAll(\'px-targets\', false)" class="hover:underline text-slate-500">Clear</button>' +
+          '</div>' +
+        '</div>' +
+        window.__classproExamTargets.renderPickerHtml(selectedTargets, 'px-targets', { includeAllOption: true });
+    } else {
+      var yopts = '<option value="">' + L('f_year_all') + '</option>' + years.slice().sort(function (a, b) { return a.year - b.year; }).map(function (y) {
+        return '<option value="' + esc(y.id) + '"' + (e && e.exam_year_id === y.id ? ' selected' : '') + '>' + esc(y.label || y.year) + '</option>';
+      }).join('');
+      targetPickerHtml = '<label class="' + LAB + '">' + L('f_year') + '</label><select id="px-year" class="' + INP + '">' + yopts + '</select>';
+    }
+
     var oopts = [4, 5, 6].map(function (n) { return '<option value="' + n + '"' + ((e ? e.option_count : 4) === n ? ' selected' : '') + '>' + n + ' (A\u2013' + LET[n - 1] + ')</option>'; }).join('');
     var f = function (lab, inner) { return '<div><label class="' + LAB + '">' + lab + '</label>' + inner + '</div>'; };
     var num = function (k, id2, d, extra) { return '<input id="px-' + id2 + '" type="number" inputmode="decimal" ' + extra + ' value="' + v(k, d) + '" class="' + INP + '"' + (id2 === 'dur' ? '' : dis) + ' />'; };
-    openCustomModal('<div class="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">' +
+    openCustomModal('<div class="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">' +
       '<h3 class="text-lg font-extrabold text-slate-900 mb-4">' + (e ? L('edit') : L('create')) + '</h3>' +
       '<form onsubmit="pdfx.save(event,\'' + (e ? esc(e.id) : '') + '\')" class="space-y-3.5">' +
       f(L('f_title'), '<input id="px-title" required maxlength="200" value="' + v('title', '') + '" class="' + INP + '" />') +
@@ -304,7 +351,7 @@
       '<div class="grid grid-cols-2 gap-3">' + f(L('f_marks'), num('marks_per_question', 'marks', '1', 'min="0.25" step="0.25" required')) +
       f(L('f_opt'), '<select id="px-opt" class="' + INP + '"' + dis + '>' + oopts + '</select>') + '</div>' +
       f(L('f_neg'), num('negative_marks', 'neg', '0', 'min="0" step="0.25"')) +
-      f(L('f_year'), '<select id="px-year" class="' + INP + '">' + yopts + '</select>') +
+      '<div>' + targetPickerHtml + '</div>' +
       f(L('f_pdf'), '<input id="px-file" type="file" accept="application/pdf,.pdf" ' + dis + ' class="' + INP + '" />' + (e ? '<p class="text-[11px] text-slate-500 mt-1">' + L('f_pdf_keep') + '</p>' : '')) +
       f(L('f_cdn'), '<input id="px-cdn" type="url" maxlength="500" placeholder="https://cdn.example.com/papers/exam.pdf" value="' + v('external_pdf_url', '') + '" class="' + INP + '" />' +
         '<p class="text-[11px] text-slate-500 mt-1">' + L('f_cdn_h') + '</p>') +
@@ -402,11 +449,48 @@
     }
   }
 
+  function isPdfSharedByOtherExam(examId, targetUrlOrPath) {
+    if (!targetUrlOrPath) return false;
+    return S.exams.some(function (other) {
+      if (!other || other.id === examId) return false;
+      return other.external_pdf_url === targetUrlOrPath || other.pdf_path === targetUrlOrPath;
+    });
+  }
+
+  function resolveSingleYearIdFromTargets(targets) {
+    var appState = getState();
+    var years = (appState && appState.data && appState.data.examYears) || [];
+    if (!Array.isArray(targets) || !targets.length) return null;
+    if (targets.some(function (t) { return /^all$/i.test(String(t || '').trim()); })) return null;
+    var yearSet = new Set();
+    targets.forEach(function (tok) {
+      var parsed = window.__classproExamTargets ? window.__classproExamTargets.parseToken(tok) : { yearCode: tok };
+      if (parsed.yearCode) yearSet.add(parsed.yearCode.toLowerCase());
+    });
+    if (yearSet.size !== 1) return null;
+    var onlyYearCode = Array.from(yearSet)[0];
+    var yrObj = years.find(function (y) { return (y.year + ' a/l') === onlyYearCode; });
+    return yrObj ? yrObj.id : null;
+  }
+
   async function save(ev, id) {
     ev.preventDefault();
     setModalError('');
     var e = id ? byId(id) : null, lk = e && locked(e.id), g = function (k) { var el = $('px-' + k); return el ? el.value.trim() : ''; };
-    var row = { title: g('title'), subject: g('subject') || null, grade: g('grade') || null, duration_min: +g('dur'), exam_year_id: g('year') || null };
+    var row = { title: g('title'), subject: g('subject') || null, grade: g('grade') || null, duration_min: +g('dur'), exam_year_id: null };
+    if (window.__classproExamTargets && document.querySelector('input[name="px-targets"]')) {
+      var chosenTargets = window.__classproExamTargets.collectValues('px-targets');
+      if (!chosenTargets.length) {
+        setModalError(L('e_targets'));
+        showToast(L('e_targets'), 'error');
+        return;
+      }
+      row.target_batches = chosenTargets;
+      row.exam_year_id = resolveSingleYearIdFromTargets(chosenTargets);
+    } else {
+      row.exam_year_id = g('year') || null;
+    }
+
     var cdnUrl = g('cdn');
     if (cdnUrl && !isValidHttpsUrl(cdnUrl)) { setModalError(L('e_cdn')); showToast(L('e_cdn'), 'error'); return; }
     row.external_pdf_url = cdnUrl || null;
@@ -425,6 +509,7 @@
     var b = $('px-save'); b.disabled = true;
     var r2Key = null;
     var r2PublicUrl = null;
+    var warnedTargetColMissing = false;
     try {
       if (file) {
         var r2Res = await uploadPdfToR2(file);
@@ -443,23 +528,37 @@
       if (!e && !isValidHttpsUrl(row.external_pdf_url) && !isValidHttpsUrl(row.pdf_path)) {
         throw new Error('A valid PDF URL is required before saving this exam.');
       }
+
+      async function writeExamRow(payloadObj, existingId) {
+        var p = Object.assign({}, payloadObj);
+        for (var attempt = 0; attempt < 3; attempt++) {
+          var qRes = existingId
+            ? await sb().from('pdf_exams').update(p).eq('id', existingId).select('id').single()
+            : await sb().from('pdf_exams').insert(p).select('id').single();
+          if (!qRes.error) return qRes;
+          var emsg = qRes.error.message || '';
+          if (/target_batches|external_pdf_url|column.*does not exist|schema cache/i.test(emsg)) {
+            if (/target_batches/i.test(emsg) && Object.prototype.hasOwnProperty.call(p, 'target_batches')) {
+              delete p.target_batches;
+              warnedTargetColMissing = true;
+            }
+            if (/external_pdf_url/i.test(emsg) && Object.prototype.hasOwnProperty.call(p, 'external_pdf_url')) {
+              delete p.external_pdf_url;
+            }
+            continue;
+          }
+          return qRes;
+        }
+        return { error: new Error('Could not save PDF exam.') };
+      }
+
       var res;
       if (e) {
-        res = await sb().from('pdf_exams').update(row).eq('id', e.id).select().single();
-        if (res.error && /external_pdf_url|column.*does not exist/i.test(res.error.message || '')) {
-          var fallbackUpd = Object.assign({}, row);
-          delete fallbackUpd.external_pdf_url;
-          res = await sb().from('pdf_exams').update(fallbackUpd).eq('id', e.id).select().single();
-        }
+        res = await writeExamRow(row, e.id);
       } else {
         for (var i = 0; i < 5; i++) {
           row.exam_code = genCode();
-          res = await sb().from('pdf_exams').insert(row).select().single();
-          if (res.error && /external_pdf_url|column.*does not exist/i.test(res.error.message || '')) {
-            var fallbackIns = Object.assign({}, row);
-            delete fallbackIns.external_pdf_url;
-            res = await sb().from('pdf_exams').insert(fallbackIns).select().single();
-          }
+          res = await writeExamRow(row, null);
           if (!res.error || res.error.code !== '23505') break;
         }
       }
@@ -469,19 +568,91 @@
       }
       if (e && r2PublicUrl) {
         if (e.pdf_path && e.pdf_path.indexOf('external:') !== 0 && !isValidHttpsUrl(e.pdf_path)) {
-          await sb().storage.from(BUCKET).remove([e.pdf_path]);
-        } else if (e.external_pdf_url && e.external_pdf_url !== r2PublicUrl) {
+          if (!isPdfSharedByOtherExam(e.id, e.pdf_path)) {
+            await sb().storage.from(BUCKET).remove([e.pdf_path]);
+          }
+        } else if (e.external_pdf_url && e.external_pdf_url !== r2PublicUrl && !isPdfSharedByOtherExam(e.id, e.external_pdf_url)) {
           await deleteR2Object({ url: e.external_pdf_url });
-        } else if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && e.pdf_path !== r2PublicUrl) {
+        } else if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && e.pdf_path !== r2PublicUrl && !isPdfSharedByOtherExam(e.id, e.pdf_path)) {
           await deleteR2Object({ url: e.pdf_path });
         }
       }
-      closeCustomModal(); showToast(L('ok_saved')); await load(true);
+      closeCustomModal();
+      if (warnedTargetColMissing) {
+        showToast('Saved! Run exam-targeting-upgrade.sql in Supabase to enable Institute-level PDF targeting.', 'warning');
+      } else {
+        showToast(L('ok_saved'));
+      }
+      await load(true);
     } catch (x) {
       b.disabled = false;
       var msg = (x && x.message) ? x.message : String(x);
       setModalError('Upload / Save Error: ' + msg);
       showToast(msg, 'error');
+    }
+  }
+
+  async function clone(id) {
+    if (S.cloneBusy) return;
+    var orig = byId(id);
+    if (!orig) return;
+    S.cloneBusy = true;
+    try {
+      showToast('Cloning PDF exam & answer key…', 'info');
+      var keyRes = await resilient(function () {
+        return sb().from('pdf_exam_keys').select('q_no,correct').eq('exam_id', orig.id);
+      }, 2);
+      if (keyRes.error) throw keyRes.error;
+
+      var row = {
+        title: String(orig.title || 'PDF Exam') + ' (Copy)',
+        subject: orig.subject || null,
+        grade: orig.grade || null,
+        duration_min: Number(orig.duration_min || 60),
+        question_count: Number(orig.question_count || 40),
+        marks_per_question: Number(orig.marks_per_question || 1),
+        negative_marks: Number(orig.negative_marks || 0),
+        option_count: Number(orig.option_count || 4),
+        exam_year_id: orig.exam_year_id || null,
+        target_batches: resolvePdfExamTargets(orig),
+        pdf_path: orig.pdf_path || orig.external_pdf_url || null,
+        pdf_size: orig.pdf_size || 0,
+        external_pdf_url: orig.external_pdf_url || null,
+        review_mode: orig.review_mode || 'immediately',
+        is_published: false
+      };
+
+      var insRes = null;
+      for (var attempt = 0; attempt < 5; attempt++) {
+        row.exam_code = genCode();
+        var payload = Object.assign({}, row);
+        insRes = await sb().from('pdf_exams').insert(payload).select('id').single();
+        if (insRes.error && /target_batches|external_pdf_url|column.*does not exist|schema cache/i.test(insRes.error.message || '')) {
+          if (/target_batches/i.test(insRes.error.message || '')) delete payload.target_batches;
+          if (/external_pdf_url/i.test(insRes.error.message || '')) delete payload.external_pdf_url;
+          insRes = await sb().from('pdf_exams').insert(payload).select('id').single();
+        }
+        if (!insRes.error || insRes.error.code !== '23505') break;
+      }
+      if (!insRes || insRes.error) throw (insRes && insRes.error) || new Error('Failed to clone PDF exam.');
+
+      var newExamId = insRes.data.id;
+      var origKeys = keyRes.data || [];
+      if (origKeys.length > 0) {
+        var keyRows = origKeys.map(function (k) {
+          return { exam_id: newExamId, q_no: k.q_no, correct: k.correct };
+        });
+        var kIns = await sb().from('pdf_exam_keys').upsert(keyRows, { onConflict: 'exam_id,q_no' });
+        if (kIns.error) throw kIns.error;
+      }
+
+      await load(true);
+      showToast('PDF exam cloned as Draft! Pick target class(es) and publish when ready.', 'success');
+      edit(newExamId);
+    } catch (err) {
+      showToast((err && err.message) || String(err), 'error');
+    } finally {
+      S.cloneBusy = false;
     }
   }
 
@@ -496,10 +667,10 @@
         if (r.error) { showToast(r.error.message, 'error'); return; }
 
         var cleanupTargets = [];
-        if (e.external_pdf_url && isValidHttpsUrl(e.external_pdf_url)) {
+        if (e.external_pdf_url && isValidHttpsUrl(e.external_pdf_url) && !isPdfSharedByOtherExam(e.id, e.external_pdf_url)) {
           cleanupTargets.push(e.external_pdf_url);
         }
-        if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && cleanupTargets.indexOf(e.pdf_path) === -1) {
+        if (e.pdf_path && isValidHttpsUrl(e.pdf_path) && cleanupTargets.indexOf(e.pdf_path) === -1 && !isPdfSharedByOtherExam(e.id, e.pdf_path)) {
           cleanupTargets.push(e.pdf_path);
         }
 
@@ -511,7 +682,7 @@
           else if (cr && !cr.ok && !r2Warning) r2Warning = cr.error || 'Cleanup failed';
         }
 
-        if (!cleanupTargets.length && e.pdf_path && e.pdf_path.indexOf('external:') !== 0) {
+        if (!cleanupTargets.length && e.pdf_path && e.pdf_path.indexOf('external:') !== 0 && !isPdfSharedByOtherExam(e.id, e.pdf_path)) {
           if (/^exam-pdfs\/[a-zA-Z0-9._-]+$/.test(e.pdf_path)) {
             var kr = await deleteR2Object({ key: e.pdf_path });
             if (kr && kr.ok && !kr.skipped) r2Deleted = true;
@@ -755,7 +926,7 @@
   }
 
   window.pdfx = {
-    edit: edit, save: save, del: del, key: key, pick: pick, fill: fill, saveKey: saveKey, openPdf: openPdf,
+    edit: edit, save: save, clone: clone, del: del, key: key, pick: pick, fill: fill, saveKey: saveKey, openPdf: openPdf,
     pub: pub, setPub: setPub, copy: copy, results: results, csv: csv,
     reload: function () { S.error = ''; S.setup = false; load(); refreshAdminRoute(); },
     back: function () { S.view = 'list'; load(true); window.scrollTo(0, 0); }

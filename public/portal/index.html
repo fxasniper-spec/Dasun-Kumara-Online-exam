@@ -579,7 +579,36 @@
     function normalizeBatchCode(rawBatch) {
       if (!rawBatch) return '';
       const match = String(rawBatch).match(/\b(\d{4})\s*A\/L\b/i);
-      return match ? `${match[1]} A/L` : rawBatch;
+      if (match) return `${match[1]} A/L`;
+      const bare = String(rawBatch).trim().match(/^(\d{4})$/);
+      return bare ? `${bare[1]} A/L` : String(rawBatch).trim();
+    }
+
+    function parseExamTargetToken(rawToken) {
+      const tok = String(rawToken || '').trim();
+      if (!tok) return { raw: '', isAll: false, yearCode: '', institute: '' };
+      if (/^(all|all years|all students|all batches)$/i.test(tok)) {
+        return { raw: 'All', isAll: true, yearCode: '', institute: '' };
+      }
+      const sepIdx = tok.indexOf(' - ');
+      if (sepIdx > 0) {
+        const yPart = normalizeBatchCode(tok.slice(0, sepIdx).trim());
+        const instPart = tok.slice(sepIdx + 3).trim();
+        return {
+          raw: instPart ? `${yPart} - ${instPart}` : yPart,
+          isAll: false,
+          yearCode: yPart,
+          institute: /^(all|all institutes|all classes)$/i.test(instPart) ? '' : instPart
+        };
+      }
+      const norm = normalizeBatchCode(tok);
+      return { raw: norm, isAll: false, yearCode: norm, institute: '' };
+    }
+
+    function formatExamTargetToken(yearCode, institute) {
+      const y = normalizeBatchCode(yearCode);
+      const inst = String(institute || '').trim();
+      return inst ? `${y} - ${inst}` : y;
     }
 
     function getPaperTargetBatches(paper) {
@@ -587,24 +616,244 @@
         return paper.targetBatches;
       }
       if (paper.batch) {
-        if (/all/i.test(paper.batch)) return [...AVAILABLE_BATCHES];
+        if (/all/i.test(paper.batch)) return ['All'];
         const norm = normalizeBatchCode(paper.batch);
-        return AVAILABLE_BATCHES.includes(norm) ? [norm] : [paper.batch];
+        return [norm || paper.batch];
       }
       return [];
     }
 
+    function paperMatchesExamYear(paper, yearCode) {
+      const normYear = normalizeBatchCode(yearCode);
+      if (!normYear) return false;
+      const targets = getPaperTargetBatches(paper);
+      return targets.some(tok => {
+        const p = parseExamTargetToken(tok);
+        return p.isAll || (p.yearCode && p.yearCode.toLowerCase() === normYear.toLowerCase());
+      });
+    }
+    window.paperMatchesExamYear = paperMatchesExamYear;
+
+    function canStudentMatchExamTargets(student, targetList, examYearsList, fallbackExamYearId, emptyAllowsAll = false) {
+      if (!student) return false;
+      const years = Array.isArray(examYearsList) && examYearsList.length
+        ? examYearsList
+        : ((state && state.data && Array.isArray(state.data.examYears)) ? state.data.examYears : []);
+      let studentYear = '';
+      if (student.examYearId && years.length) {
+        const yObj = years.find(y => y.id === student.examYearId);
+        if (yObj) studentYear = normalizeBatchCode(yObj.year + ' A/L');
+      }
+      if (!studentYear) studentYear = normalizeBatchCode(student.batch);
+      const studentInst = String(student.institute || '').trim().toLowerCase();
+
+      const targets = Array.isArray(targetList) ? targetList.filter(t => String(t || '').trim() !== '') : [];
+      if (targets.length === 0) {
+        if (fallbackExamYearId) {
+          if (student.examYearId) return student.examYearId === fallbackExamYearId;
+          const fbObj = years.find(y => y.id === fallbackExamYearId);
+          return fbObj ? (studentYear.toLowerCase() === normalizeBatchCode(fbObj.year + ' A/L').toLowerCase()) : false;
+        }
+        return !!emptyAllowsAll;
+      }
+
+      return targets.some(tok => {
+        const p = parseExamTargetToken(tok);
+        if (p.isAll) return true;
+        const yearOk = !studentYear || (p.yearCode && p.yearCode.toLowerCase() === studentYear.toLowerCase());
+        if (!yearOk) return false;
+        if (!p.institute) return true;
+        return !!studentInst && p.institute.toLowerCase() === studentInst;
+      });
+    }
+    window.canStudentMatchExamTargets = canStudentMatchExamTargets;
+
     function canStudentAccessPaper(student, paper) {
       if (!student || !paper) return false;
       if (paper.status !== 'Published') return false;
-      const allowedBatches = getPaperTargetBatches(paper);
-      const studentBatch = normalizeBatchCode(student.batch);
-      return allowedBatches.includes(studentBatch);
+      return canStudentMatchExamTargets(student, getPaperTargetBatches(paper), null, null, false);
     }
 
     function getStudentAuthorizedPapers(student) {
       return state.data.papers.filter(p => canStudentAccessPaper(student, p));
     }
+
+    function renderExamTargetBadgesHtml(targets, emptyText = 'No class assigned') {
+      const list = Array.isArray(targets) ? targets.filter(Boolean) : [];
+      if (!list.length) {
+        return `<span class="text-xs text-rose-500 font-semibold">${escHtml(emptyText)}</span>`;
+      }
+      return list.map(tok => {
+        const p = parseExamTargetToken(tok);
+        if (p.isAll) {
+          return `<span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold">All Years & Institutes</span>`;
+        }
+        if (p.institute) {
+          return `<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-slate-700 text-[11px] font-bold">${escHtml(p.yearCode)} · ${escHtml(p.institute)}</span>`;
+        }
+        return `<span class="px-2 py-0.5 rounded-md bg-[#FFF9DB] border border-[#F3DE8A] text-[#0A8F5B] text-[11px] font-bold">${escHtml(p.yearCode)} (All Institutes)</span>`;
+      }).join('');
+    }
+    window.renderExamTargetBadgesHtml = renderExamTargetBadgesHtml;
+
+    function getAvailableTargetYears(selectedTargets = []) {
+      const set = new Set();
+      (AVAILABLE_BATCHES || []).forEach(b => {
+        const n = normalizeBatchCode(b);
+        if (n) set.add(n);
+      });
+      (selectedTargets || []).forEach(tok => {
+        const p = parseExamTargetToken(tok);
+        if (p.yearCode) set.add(p.yearCode);
+      });
+      return Array.from(set).sort();
+    }
+
+    function getAvailableTargetInstitutes(selectedTargets = []) {
+      const set = new Set();
+      const mapLower = new Map();
+      const addInst = raw => {
+        const clean = String(raw || '').trim();
+        if (!clean || /^(all|all institutes|all classes)$/i.test(clean)) return;
+        const low = clean.toLowerCase();
+        if (!mapLower.has(low)) {
+          mapLower.set(low, clean);
+          set.add(clean);
+        }
+      };
+      if (typeof window.getManagedInstitutes === 'function') {
+        window.getManagedInstitutes().forEach(addInst);
+      } else {
+        ['Sesenko', 'LLW', 'Sakya', 'Online'].forEach(addInst);
+      }
+      (selectedTargets || []).forEach(tok => {
+        const p = parseExamTargetToken(tok);
+        if (p.institute) addInst(p.institute);
+      });
+      return Array.from(set);
+    }
+
+    function renderClassTargetPickerHtml(selectedTargets = [], inputName = 'target-batches', options = {}) {
+      const normalizedSelected = new Set((selectedTargets || []).map(tok => parseExamTargetToken(tok).raw.toLowerCase()).filter(Boolean));
+      const hasAllToken = normalizedSelected.has('all');
+      const years = getAvailableTargetYears(selectedTargets);
+      const institutes = getAvailableTargetInstitutes(selectedTargets);
+      const includeAll = !!options.includeAllOption;
+
+      if (years.length === 0 && !includeAll) {
+        return `<div class="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">No Exam Years exist yet. Open <strong>Exam Years</strong> in the menu and add one first.</div>`;
+      }
+
+      const allOptionHtml = includeAll ? `
+        <label class="cursor-pointer select-none block mb-2.5">
+          <input type="checkbox" name="${escAttr(inputName)}" value="All" data-role="global-all" ${hasAllToken ? 'checked' : ''} onchange="window.__classproExamTargets.onToggle(this)" class="peer sr-only" />
+          <div class="p-2.5 rounded-xl border-2 border-slate-200 bg-slate-50/80 peer-checked:border-blue-500 peer-checked:bg-blue-50 text-slate-700 peer-checked:text-blue-900 transition flex items-center justify-between">
+            <span class="text-xs font-extrabold">All Exam Years & Institutes (Every Active Student)</span>
+            <span class="w-4 h-4 rounded-md border border-slate-300 bg-white flex items-center justify-center text-blue-600">✓</span>
+          </div>
+        </label>
+      ` : '';
+
+      const yearGroupsHtml = years.map(yearCode => {
+        const yearAllVal = yearCode;
+        const yearAllChecked = !hasAllToken && normalizedSelected.has(yearAllVal.toLowerCase());
+        const instPills = institutes.map(inst => {
+          const tok = formatExamTargetToken(yearCode, inst);
+          const checked = !hasAllToken && normalizedSelected.has(tok.toLowerCase());
+          return `
+            <label class="cursor-pointer select-none">
+              <input type="checkbox" name="${escAttr(inputName)}" value="${escAttr(tok)}" data-year="${escAttr(yearCode)}" data-role="year-inst" ${checked ? 'checked' : ''} onchange="window.__classproExamTargets.onToggle(this)" class="peer sr-only" />
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white peer-checked:border-[#FFC907] peer-checked:bg-[#FFF9DB] peer-checked:text-[#0B1F3F] text-slate-600 text-xs font-bold transition">
+                <span>${escHtml(inst)}</span>
+              </span>
+            </label>
+          `;
+        }).join('');
+
+        return `
+          <div class="p-3 rounded-xl border border-slate-200/90 bg-slate-50/50 space-y-2" data-target-year-box="${escAttr(yearCode)}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-900">${escHtml(yearCode)}</span>
+              <label class="cursor-pointer select-none">
+                <input type="checkbox" name="${escAttr(inputName)}" value="${escAttr(yearAllVal)}" data-year="${escAttr(yearCode)}" data-role="year-all" ${yearAllChecked ? 'checked' : ''} onchange="window.__classproExamTargets.onToggle(this)" class="peer sr-only" />
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white peer-checked:border-[#0A8F5B] peer-checked:bg-emerald-50 peer-checked:text-[#0A8F5B] text-slate-600 text-[11px] font-bold transition">
+                  All Institutes (${escHtml(yearCode)})
+                </span>
+              </label>
+            </div>
+            ${institutes.length ? `
+              <div class="flex flex-wrap gap-1.5">
+                ${instPills}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `<div class="space-y-2.5" data-target-picker="${escAttr(inputName)}">${allOptionHtml}${yearGroupsHtml}</div>`;
+    }
+
+    function onClassTargetToggle(cb) {
+      if (!cb || !cb.name) return;
+      const role = cb.getAttribute('data-role') || '';
+      const year = cb.getAttribute('data-year') || '';
+      const allBoxes = Array.from(document.querySelectorAll('input[name="' + cb.name + '"]'));
+      if (role === 'global-all' && cb.checked) {
+        allBoxes.forEach(other => { if (other !== cb) other.checked = false; });
+        return;
+      }
+      if (cb.checked) {
+        allBoxes.forEach(other => {
+          if (other.getAttribute('data-role') === 'global-all') other.checked = false;
+        });
+      }
+      if (role === 'year-all' && cb.checked) {
+        allBoxes.forEach(other => {
+          if (other.getAttribute('data-role') === 'year-inst' && other.getAttribute('data-year') === year) {
+            other.checked = false;
+          }
+        });
+      } else if (role === 'year-inst' && cb.checked) {
+        allBoxes.forEach(other => {
+          if (other.getAttribute('data-role') === 'year-all' && other.getAttribute('data-year') === year) {
+            other.checked = false;
+          }
+        });
+      }
+    }
+
+    function selectAllClassTargets(inputName, checkAll) {
+      const boxes = Array.from(document.querySelectorAll('input[name="' + inputName + '"]'));
+      if (!checkAll) {
+        boxes.forEach(cb => { cb.checked = false; });
+        return;
+      }
+      const globalAll = boxes.find(cb => cb.getAttribute('data-role') === 'global-all');
+      if (globalAll) {
+        globalAll.checked = true;
+        onClassTargetToggle(globalAll);
+        return;
+      }
+      boxes.forEach(cb => {
+        cb.checked = cb.getAttribute('data-role') === 'year-all';
+      });
+    }
+
+    function collectClassTargetValues(inputName) {
+      const checked = Array.from(document.querySelectorAll('input[name="' + inputName + '"]:checked')).map(cb => cb.value);
+      return Array.from(new Set(checked.filter(Boolean)));
+    }
+
+    window.__classproExamTargets = {
+      normalizeBatchCode,
+      parseToken: parseExamTargetToken,
+      formatToken: formatExamTargetToken,
+      renderPickerHtml: renderClassTargetPickerHtml,
+      collectValues: collectClassTargetValues,
+      onToggle: onClassTargetToggle,
+      selectAll: selectAllClassTargets,
+      renderBadgesHtml: renderExamTargetBadgesHtml
+    };
 
     function loadData() {
       try {
@@ -3043,10 +3292,8 @@
               </div>
               <h3 class="font-extrabold text-slate-900 text-base leading-snug mb-2">${escHtml(paper.title)}</h3>
               <div class="flex flex-wrap items-center gap-1.5 mb-4">
-                <span class="text-[11px] font-bold text-slate-400 mr-0.5">Exam Years:</span>
-                ${targetBatches.length ? targetBatches.map(b => `
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-slate-700 text-[11px] font-bold">${escHtml(b)}</span>
-                `).join('') : `<span class="text-xs text-rose-500 font-semibold">No Exam Year assigned</span>`}
+                <span class="text-[11px] font-bold text-slate-400 mr-0.5">Target Classes:</span>
+                ${renderExamTargetBadgesHtml(targetBatches, 'No Exam Year assigned')}
               </div>
 
               <div class="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100 text-center">
@@ -3069,8 +3316,11 @@
               <button onclick="state.editingPaperId = '${escHtml(paper.id)}'; render();" class="flex-1 py-2 px-3 rounded-xl bg-[#FFC907] hover:bg-[#E5B000] text-[#0B1F3F] text-xs font-bold flex items-center justify-center gap-1.5 transition">
                 <i data-lucide="wrench" class="w-3.5 h-3.5"></i> Paper Builder
               </button>
-              <button onclick="openPaperMetadataModal('${escHtml(paper.id)}')" title="Edit Paper & Target Batches" class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-[#FFF9DB] hover:text-[#0A8F5B] text-slate-600 transition">
+              <button onclick="openPaperMetadataModal('${escHtml(paper.id)}')" title="Edit Paper & Target Batches / Institutes" class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-[#FFF9DB] hover:text-[#0A8F5B] text-slate-600 transition">
                 <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+              </button>
+              <button onclick="duplicatePaper('${escHtml(paper.id)}')" title="Duplicate / Clone Exam for Another Class" class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition">
+                <i data-lucide="copy" class="w-4 h-4"></i>
               </button>
               <button onclick="togglePaperStatus('${escHtml(paper.id)}')" title="${isPub ? 'Unpublish to Draft' : 'Publish to Batches'}" class="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition">
                 <i data-lucide="${isPub ? 'eye-off' : 'send'}" class="w-4 h-4"></i>
@@ -3237,28 +3487,7 @@
     }
 
     function renderBatchSelectorCheckboxes(selectedBatches = [], inputName = 'target-batches') {
-      const batchChoices = Array.from(new Set([...AVAILABLE_BATCHES, ...selectedBatches])).sort();
-      if (batchChoices.length === 0) {
-        return `<div class="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">No Exam Years exist yet. Open <strong>Exam Years</strong> in the menu and add one first.</div>`;
-      }
-      return `
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          ${batchChoices.map(batch => {
-            const isChecked = selectedBatches.includes(batch);
-            return `
-              <label class="cursor-pointer select-none">
-                <input type="checkbox" name="${inputName}" value="${batch}" ${isChecked ? 'checked' : ''} class="peer sr-only" />
-                <div class="p-3 rounded-xl border-2 border-slate-200 bg-slate-50/70 peer-checked:border-[#FFC907] peer-checked:bg-[#FFF9DB] peer-checked:text-[#0B1F3F] text-slate-700 transition flex items-center justify-between">
-                  <span class="text-xs font-extrabold">${batch}</span>
-                  <span class="w-4 h-4 rounded-md border border-slate-300 bg-white flex items-center justify-center text-[#0A8F5B]">
-                    <i data-lucide="check" class="w-3 h-3"></i>
-                  </span>
-                </div>
-              </label>
-            `;
-          }).join('')}
-        </div>
-      `;
+      return renderClassTargetPickerHtml(selectedBatches, inputName, { includeAllOption: false });
     }
 
     function openCreatePaperModal() {
@@ -3270,29 +3499,29 @@
       const selectedBatches = existing ? getPaperTargetBatches(existing) : (examYearCode(state.examYearFilter) ? [examYearCode(state.examYearFilter)] : []);
 
       openCustomModal(`
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-extrabold text-slate-900">${existing ? 'Edit Exam Details & Target Exam Years' : 'Create New Exam Paper'}</h3>
+            <h3 class="text-lg font-extrabold text-slate-900">${existing ? 'Edit Exam Details & Target Classes' : 'Create New Exam Paper'}</h3>
             <button onclick="closeCustomModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
           </div>
-          <form onsubmit="savePaperMetadataSubmit(event, '${existing ? existing.id : ''}')" class="space-y-4 mt-4">
+          <form onsubmit="savePaperMetadataSubmit(event, '${existing ? escAttr(existing.id) : ''}')" class="space-y-4 mt-4">
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Paper Title</label>
-              <input type="text" id="pap-title" required value="${existing ? existing.title : ''}" placeholder="e.g. Chemistry Unit 03 — Organic Fundamentals" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]" />
+              <input type="text" id="pap-title" required value="${existing ? escAttr(existing.title) : ''}" placeholder="e.g. Business Studies Unit 03 — Marketing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]" />
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Subject</label>
-              <input type="text" id="pap-subject" required value="${existing ? existing.subject : ''}" placeholder="e.g. Chemistry" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]" />
+              <input type="text" id="pap-subject" required value="${existing ? escAttr(existing.subject) : ''}" placeholder="e.g. Business Studies" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]" />
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5">
-                <label class="block text-xs font-bold uppercase text-slate-600">Target Exam Years (select 1 or more)</label>
+                <label class="block text-xs font-bold uppercase text-slate-600">Target Batches & Institutes (select 1 or more)</label>
                 <div class="flex items-center gap-2 text-[11px] font-bold text-[#0A8F5B]">
-                  <button type="button" onclick="document.querySelectorAll('input[name=\\'pap-batches\\']').forEach(cb => cb.checked = true)" class="hover:underline">Select All</button>
+                  <button type="button" onclick="window.__classproExamTargets.selectAll('pap-batches', true)" class="hover:underline">Select All Years</button>
                   <span class="text-slate-300">|</span>
-                  <button type="button" onclick="document.querySelectorAll('input[name=\\'pap-batches\\']').forEach(cb => cb.checked = false)" class="hover:underline text-slate-500">Clear</button>
+                  <button type="button" onclick="window.__classproExamTargets.selectAll('pap-batches', false)" class="hover:underline text-slate-500">Clear</button>
                 </div>
               </div>
               ${renderBatchSelectorCheckboxes(selectedBatches, 'pap-batches')}
@@ -3309,7 +3538,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Exam Instructions</label>
-              <textarea id="pap-instructions" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]">${existing ? existing.instructions : 'Answer all questions within the allocated time limit.'}</textarea>
+              <textarea id="pap-instructions" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#FFC907]">${existing ? escHtml(existing.instructions) : 'Answer all questions within the allocated time limit.'}</textarea>
             </div>
             <div class="pt-4 flex justify-end gap-2.5 border-t border-slate-100">
               <button type="button" onclick="closeCustomModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
@@ -3324,9 +3553,9 @@
 
     function savePaperMetadataSubmit(e, existingId) {
       e.preventDefault();
-      const targetBatches = Array.from(document.querySelectorAll('input[name="pap-batches"]:checked')).map(cb => cb.value);
+      const targetBatches = collectClassTargetValues('pap-batches');
       if (targetBatches.length === 0) {
-        showToast("Please select at least one target Exam Year.", "error");
+        showToast("Please select at least one target Exam Year or Institute.", "error");
         return;
       }
 
@@ -3384,29 +3613,29 @@
       const selectedBatches = getPaperTargetBatches(paper);
 
       openCustomModal(`
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-900">Publish Exam to Exam Years</h3>
-              <p class="text-xs text-slate-500 mt-0.5 truncate max-w-xs">${paper.title}</p>
+              <h3 class="text-lg font-extrabold text-slate-900">Publish Exam to Batches & Institutes</h3>
+              <p class="text-xs text-slate-500 mt-0.5 truncate max-w-xs">${escHtml(paper.title)}</p>
             </div>
             <button onclick="closeCustomModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
           </div>
-          <form onsubmit="confirmPublishBatchesSubmit(event, '${paper.id}')" class="space-y-4 mt-4">
+          <form onsubmit="confirmPublishBatchesSubmit(event, '${escAttr(paper.id)}')" class="space-y-4 mt-4">
             <div>
               <div class="flex items-center justify-between mb-2">
-                <label class="block text-xs font-bold uppercase text-slate-600">Select Eligible Exam Years</label>
+                <label class="block text-xs font-bold uppercase text-slate-600">Select Eligible Batches / Institutes</label>
                 <div class="flex items-center gap-2 text-[11px] font-bold text-[#0A8F5B]">
-                  <button type="button" onclick="document.querySelectorAll('input[name=\\'pub-batches\\']').forEach(cb => cb.checked = true)" class="hover:underline">All</button>
+                  <button type="button" onclick="window.__classproExamTargets.selectAll('pub-batches', true)" class="hover:underline">All Years</button>
                   <span class="text-slate-300">|</span>
-                  <button type="button" onclick="document.querySelectorAll('input[name=\\'pub-batches\\']').forEach(cb => cb.checked = false)" class="hover:underline text-slate-500">None</button>
+                  <button type="button" onclick="window.__classproExamTargets.selectAll('pub-batches', false)" class="hover:underline text-slate-500">None</button>
                 </div>
               </div>
               ${renderBatchSelectorCheckboxes(selectedBatches, 'pub-batches')}
               <p class="text-[11px] text-slate-500 mt-2.5 leading-relaxed">
-                Only students enrolled in the checked batch(es) will see and access this exam. Students in other batches are strictly restricted.
+                Only students enrolled in the checked batch(es) / institute(s) will see and access this exam.
               </p>
             </div>
             <div class="pt-4 flex justify-end gap-2.5 border-t border-slate-100">
@@ -3424,9 +3653,9 @@
       e.preventDefault();
       const paper = state.data.papers.find(p => p.id === paperId);
       if (!paper || paper._publishing) return;
-      const chosenBatches = Array.from(document.querySelectorAll('input[name="pub-batches"]:checked')).map(cb => cb.value);
+      const chosenBatches = collectClassTargetValues('pub-batches');
       if (chosenBatches.length === 0) {
-        showToast("Select at least one batch before publishing.", "error");
+        showToast("Select at least one batch or institute before publishing.", "error");
         return;
       }
       if (paper.status === 'Published') {
@@ -3482,6 +3711,37 @@
       render();
     }
 
+    function duplicatePaper(paperId) {
+      const orig = state.data.papers.find(p => p.id === paperId);
+      if (!orig) return;
+      const stamp = Date.now().toString(36).toUpperCase();
+      const clonedQuestions = (orig.questions || []).map((q, idx) => ({
+        id: 'Q-' + stamp + '-' + (idx + 1) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        text: q.text,
+        options: Array.isArray(q.options) ? q.options.slice() : [],
+        marks: q.marks,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation || ''
+      }));
+      const clonePaper = {
+        id: 'PAP-' + stamp + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        title: String(orig.title || 'Untitled Exam') + ' (Copy)',
+        subject: orig.subject || '',
+        targetBatches: getPaperTargetBatches(orig).slice(),
+        duration: orig.duration,
+        passMark: orig.passMark,
+        status: 'Draft',
+        instructions: orig.instructions || '',
+        createdAt: new Date().toISOString().split('T')[0],
+        questions: clonedQuestions
+      };
+      state.data.papers.unshift(clonePaper);
+      saveData();
+      showToast('Exam cloned as Draft. Adjust title or target classes below.', 'success');
+      render();
+      openPaperMetadataModal(clonePaper.id);
+    }
+
     function deletePaper(paperId) {
       showConfirmDialog({
         title: "Delete Exam Paper?",
@@ -3519,9 +3779,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-xs font-mono font-bold text-[#0A8F5B]">${escHtml(paper.id)}</span>
                   <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${paper.status === 'Published' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${escHtml(paper.status)}</span>
-                  ${targetBatches.map(b => `
-                    <span class="px-2 py-0.5 rounded-md bg-[#FFF9DB] text-[#0A8F5B] text-[11px] font-bold">${escHtml(b)}</span>
-                  `).join('')}
+                  ${renderExamTargetBadgesHtml(targetBatches, 'No classes')}
                 </div>
                 <h1 class="text-xl font-extrabold text-slate-900 mt-1">${escHtml(paper.title)}</h1>
                 <p class="text-xs text-slate-500 mt-0.5">${escHtml(paper.subject)} • ${paper.duration} mins • Pass: ${paper.passMark}% • Total Marks: <strong>${totalMarks}</strong></p>
@@ -3530,7 +3788,7 @@
 
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="openPaperMetadataModal('${escHtml(paper.id)}')" class="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
-                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Edit Batches
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Edit Batches / Institutes
               </button>
               <button onclick="togglePaperStatus('${escHtml(paper.id)}')" class="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition">
                 ${paper.status === 'Published' ? 'Unpublish to Draft' : 'Publish Exam'}
@@ -6111,17 +6369,24 @@
   /* ---------------------------------------------------------------
      Loading helpers
      --------------------------------------------------------------- */
-  async function fetchAll(table, orders) {
+  async function fetchAll(table, orders, cols) {
     var out = [];
     var from = 0;
     var size = 1000;
+    var selectCols = cols || '*';
     for (;;) {
-      var q = sb.from(table).select('*');
+      var q = sb.from(table).select(selectCols);
       (orders || []).forEach(function (o) {
         var parts = o.split(':');
         q = q.order(parts[0], { ascending: parts[1] !== 'desc' });
       });
       var res = await q.range(from, from + size - 1);
+      if (res.error && selectCols !== '*' && /column.*does not exist|schema cache/i.test(res.error.message || '')) {
+        selectCols = '*';
+        from = 0;
+        out = [];
+        continue;
+      }
       if (res.error) throw res.error;
       out = out.concat(res.data);
       if (res.data.length < size) break;
@@ -6138,7 +6403,7 @@
       id: r.id, studentId: r.student_id, studentName: r.student_name, paperId: r.paper_id,
       paperTitle: r.paper_title, subject: r.subject, score: r.score, totalMarks: r.total_marks,
       percentage: r.percentage, passed: r.passed, timeTakenSec: r.time_taken_sec || 0,
-      submittedAt: fmtDate(r.submitted_at), answers: r.answers || {}
+      submittedAt: fmtDate(r.submitted_at), answers: r.answers || {}, _answersLoaded: r.answers !== undefined
     };
   }
   function mapPapers(papers, questions, answers) {
@@ -6290,13 +6555,13 @@
 
   async function loadAdminData() {
     var r = await Promise.all([
-      fetchAll('students', ['id']),
-      fetchAll('papers', ['created_at:desc', 'id']),
-      fetchAll('questions', ['paper_id', 'position', 'id']),
-      fetchAll('question_answers', ['question_id']),
-      fetchAll('results', ['submitted_at', 'id']),
+      fetchAll('students', ['id'], 'id,name,email,phone,batch,exam_year_id,institute,district,nic,whatsapp,address,status'),
+      fetchAll('papers', ['created_at:desc', 'id'], 'id,title,subject,instructions,duration,pass_mark,status,target_batches,created_at'),
+      fetchAll('questions', ['paper_id', 'position', 'id'], 'id,paper_id,position,text,options,marks'),
+      fetchAll('question_answers', ['question_id'], 'question_id,correct_index,explanation'),
+      fetchAll('results', ['submitted_at', 'id'], 'id,student_id,student_name,paper_id,paper_title,subject,score,total_marks,percentage,passed,time_taken_sec,submitted_at'),
       loadSettings(),
-      fetchAll('exam_years', ['year']).then(function (rows) { return { rows: rows }; }, function () { return { rows: [], missing: true }; }),
+      fetchAll('exam_years', ['year'], 'id,year,label,is_active').then(function (rows) { return { rows: rows }; }, function () { return { rows: [], missing: true }; }),
       fetchMcqPublishedHistory().catch(function (err) {
         var msg = (err && err.message) || String(err);
         return { rows: [], missing: /does not exist|schema cache|relation/i.test(msg), error: msg };
@@ -6376,7 +6641,7 @@
     if (r[0].error) throw r[0].error;
     if (r[1].error) throw r[1].error;
     var yrs2 = [];
-    try { var yr = await sb.from('exam_years').select('*'); if (!yr.error) yrs2 = yr.data || []; } catch (e) { /* ignore */ }
+    try { var yr = await sb.from('exam_years').select('id,year,label,is_active'); if (!yr.error) yrs2 = yr.data || []; } catch (e) { /* ignore */ }
     var mappedPapers = mapPapers(r[0].data || [], [], []);
     // Fetch only light question counts (id,paper_id,marks) for published papers
     try {
@@ -6476,7 +6741,12 @@
           department: 'Business Studies Lecturer & Exam Administrator', status: 'Active'
         };
       } else {
-        var st = await resilientCall(function () { return sb.from('students').select('*').eq('auth_id', user.id).maybeSingle(); }, 2);
+        var st = await resilientCall(function () {
+          return sb.from('students').select('id,auth_id,name,email,phone,batch,exam_year_id,institute,district,nic,whatsapp,address,status').eq('auth_id', user.id).maybeSingle();
+        }, 2);
+        if (st && st.error && /column.*does not exist|schema cache/i.test(st.error.message || '')) {
+          st = await resilientCall(function () { return sb.from('students').select('*').eq('auth_id', user.id).maybeSingle(); }, 2);
+        }
         if (st.error || !st.data) {
           await sb.auth.signOut();
           throw new Error('This account has no access to the portal. Please contact the Admin.');
@@ -7055,6 +7325,21 @@
     if (!isAdminUser()) {
       try { await ensureReview(resultId); }
       catch (err) { showToast('Could not load the answer review: ' + (err.message || err), 'error'); }
+    } else if (state.data && Array.isArray(state.data.results)) {
+      var resObj = state.data.results.find(function (x) { return x.id === resultId; });
+      if (resObj && !resObj._answersLoaded) {
+        try {
+          var ansRes = await resilientCall(function () {
+            return sb.from('results').select('id,answers').eq('id', resultId).maybeSingle();
+          }, 2);
+          if (ansRes && !ansRes.error && ansRes.data) {
+            resObj.answers = ansRes.data.answers || {};
+            resObj._answersLoaded = true;
+          }
+        } catch (err) {
+          showToast('Could not load answer breakdown: ' + (err.message || err), 'error');
+        }
+      }
     }
     state.activeRoute = isAdminUser() ? 'results' : 'my-results';
     originalViewResult(resultId);
@@ -7222,7 +7507,7 @@
     d = d || real();
     var studs = students(d).filter(function (u) { return u.examYearId === y.id; });
     var ids = new Set(studs.map(function (u) { return u.id; }));
-    var papers = d.papers.filter(function (p) { return getPaperTargetBatches(p).indexOf(code(y)) !== -1; });
+    var papers = d.papers.filter(function (p) { return typeof paperMatchesExamYear === 'function' ? paperMatchesExamYear(p, code(y)) : getPaperTargetBatches(p).indexOf(code(y)) !== -1; });
     var published = papers.filter(function (p) { return p.status === 'Published'; });
     var res = d.results.filter(function (r) { return ids.has(r.studentId); });
     var passed = res.filter(function (r) { return r.passed; }).length;
@@ -7252,7 +7537,7 @@
       var y = yearById(f);
       if (!y) { state.examYearFilter = 'All'; return Object.assign({}, d, { users: sorted }); }
       users = sorted.filter(function (u) { return u.role !== 'student' || u.examYearId === y.id; });
-      papers = d.papers.filter(function (p) { return getPaperTargetBatches(p).indexOf(code(y)) !== -1; });
+      papers = d.papers.filter(function (p) { return typeof paperMatchesExamYear === 'function' ? paperMatchesExamYear(p, code(y)) : getPaperTargetBatches(p).indexOf(code(y)) !== -1; });
     }
     var ids = new Set(users.map(function (u) { return u.id; }));
     return Object.assign({}, d, { users: users, papers: papers, results: d.results.filter(function (r) { return ids.has(r.studentId); }) });
@@ -7346,7 +7631,7 @@
     var y = yearById(state.examYearFilter);
     if (y) {
       var studs = students(d).filter(function (u) { return u.examYearId === y.id; });
-      var papers = d.papers.filter(function (p) { return p.status === 'Published' && getPaperTargetBatches(p).indexOf(code(y)) !== -1; });
+      var papers = d.papers.filter(function (p) { return p.status === 'Published' && (typeof paperMatchesExamYear === 'function' ? paperMatchesExamYear(p, code(y)) : getPaperTargetBatches(p).indexOf(code(y)) !== -1); });
       part = '<div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden"><div class="px-6 py-4 border-b border-slate-100"><h3 class="font-bold text-slate-900">Exam Participation \u2014 ' + y.year + '</h3><p class="text-xs text-slate-500 mt-0.5">How many of the ' + papers.length + ' published exam(s) each student has sat.</p></div>' +
         '<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100"><th class="py-3 px-6">Student</th><th class="py-3 px-4">Status</th><th class="py-3 px-4">Exams Sat</th><th class="py-3 px-6 text-right">Participation</th></tr></thead><tbody class="divide-y divide-slate-100 text-sm">' +
         (studs.length ? studs.map(function (u) {
@@ -7385,7 +7670,7 @@
     var d = real();
     return {
       students: students(d).filter(function (u) { return u.examYearId === y.id; }).length,
-      papers: d.papers.filter(function (p) { return getPaperTargetBatches(p).indexOf(code(y)) !== -1; }).length
+      papers: d.papers.filter(function (p) { return typeof paperMatchesExamYear === 'function' ? paperMatchesExamYear(p, code(y)) : getPaperTargetBatches(p).indexOf(code(y)) !== -1; }).length
     };
   }
   window.renderExamYearsPage = function () {
@@ -8652,13 +8937,13 @@
   };
 })();
 </script>
-<script src="pdf-exam-admin.js?v=20261205e"></script>
-<script src="pdf-exam-student.js?v=20261205d"></script>
+<script src="pdf-exam-admin.js?v=20261205f"></script>
+<script src="pdf-exam-student.js?v=20261205e"></script>
 <script src="backup-restore.js?v=20261204b"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-<script src="ranking-export.js?v=20261205c"></script>
-<script src="ranking-system.js?v=20261205c"></script>
+<script src="ranking-export.js?v=20261205d"></script>
+<script src="ranking-system.js?v=20261205d"></script>
 </body>
 </html>
